@@ -245,7 +245,7 @@ def test_gentoo_iuse_and_smart_src_configure() -> None:
     )
 
     out = render_gentoo_ebuild(model, comments=CommentStyle.COMPACT, year=2026)
-    assert 'HOMEPAGE="https://example.org/demo https://codeberg.org/example/demo"' in out
+    assert 'HOMEPAGE="\n\thttps://example.org/demo\n\thttps://codeberg.org/example/demo\n"' in out
     assert out.index("inherit zig") < out.index('DESCRIPTION="')
     assert 'LICENSE="GPL-3"' in out
     assert 'KEYWORDS="~amd64 ~arm64"' in out

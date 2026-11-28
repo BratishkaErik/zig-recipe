@@ -175,6 +175,14 @@ def _build_gentoo_configure(model: RecipeModel) -> _GentooConfigurePlan:
     )
 
 
+def _format_gentoo_homepage(urls: tuple[str, ...]) -> str:
+    if not urls:
+        return "TODO"
+    if len(urls) == 1:
+        return urls[0]
+    return "\n" + "".join(f"\t{url}\n" for url in urls)
+
+
 def build_gentoo_context(
     model: RecipeModel,
     *,
@@ -244,7 +252,7 @@ def build_gentoo_context(
         "project_name": model.project_name,
         "project_version": model.project_version,
         "summary": model.summary,
-        "homepage": " ".join(model.homepage) if model.homepage else "TODO",
+        "homepage": _format_gentoo_homepage(model.homepage),
         "license": model.gentoo_config.license or model.license or "TODO",
         "keywords": model.gentoo_config.keywords or "~amd64",
         "src_uri_entries": model.gentoo_config.src_uri,
