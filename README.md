@@ -166,7 +166,6 @@ inherit zig
 
 DESCRIPTION="TODO"
 HOMEPAGE="TODO"
-
 SRC_URI="
 	# TODO: add project source URL
 	${ZBS_DEPENDENCIES_SRC_URI}

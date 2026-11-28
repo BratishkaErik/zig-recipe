@@ -182,7 +182,6 @@ inherit zig
 
 DESCRIPTION="Dynamic tiling Wayland compositor"
 HOMEPAGE="https://codeberg.org/river/river"
-
 SRC_URI="
 	https://codeberg.org/river/river/releases/download/v${PV}/${P}.tar.gz
 	${ZBS_DEPENDENCIES_SRC_URI}

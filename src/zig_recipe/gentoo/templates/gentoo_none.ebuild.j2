@@ -33,7 +33,8 @@ inherit zig
 
 DESCRIPTION="{{ summary or 'TODO' }}"
 HOMEPAGE="{{ homepage }}"
-{%- if use_zbs_packages and has_zbs_packages %}
+{%- if use_zbs_packages and (has_zbs_packages or git_commits) %}
+{%- if has_zbs_packages %}
 
 declare -g -r -A ZBS_PACKAGES=(
 {%- for entry in always_pkg_entries %}
@@ -55,7 +56,7 @@ declare -g -r -A ZBS_PACKAGES=(
 {%- endif %}
 )
 {%- endif %}
-{%- if use_zbs_packages and git_commits %}
+{%- if git_commits %}
 
 declare -g -r -a ZBS_BUNDLED_PACKAGES=(
 {%- for dep in git_commits %}
@@ -63,7 +64,7 @@ declare -g -r -a ZBS_BUNDLED_PACKAGES=(
 {%- endfor %}
 )
 {%- endif %}
-
+{% endif %}
 SRC_URI="
 {%- for uri in src_uri_entries %}
 	{{ uri }}
