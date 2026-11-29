@@ -10,6 +10,7 @@ import natizon
 from semver import Version
 
 from zig_recipe.errors import ManifestError
+from zig_recipe.i18n import _
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,14 +76,14 @@ def resolve_project_paths(target: Path) -> ProjectPaths:
                 f"Expected a directory, build.zig, or build.zig.zon, got: {resolved}"
             )
     else:
-        raise ManifestError(f"Project path does not exist: {resolved}")
+        raise ManifestError(_("Project path does not exist: {path}").format(path=resolved))
 
     if not build_zig.is_file():
-        raise ManifestError(f"build.zig not found at: {build_zig}")
+        raise ManifestError(_("build.zig not found at: {path}").format(path=build_zig))
 
     build_zig_zon = root_dir / "build.zig.zon"
     if not build_zig_zon.is_file():
-        raise ManifestError(f"build.zig.zon not found at: {build_zig_zon}")
+        raise ManifestError(_("build.zig.zon not found at: {path}").format(path=build_zig_zon))
 
     return ProjectPaths(root_dir=root_dir, build_zig=build_zig, build_zig_zon=build_zig_zon)
 
@@ -92,7 +93,7 @@ def parse_manifest(path: Path) -> ZonManifest:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
-        raise ManifestError(f"Failed to read {path}: {exc}") from exc
+        raise ManifestError(_("Failed to read {path}: {exc}").format(path=path, exc=exc)) from exc
     return parse_manifest_text(text, source=str(path))
 
 
@@ -101,17 +102,25 @@ def parse_manifest_text(text: str, *, source: str = "<memory>") -> ZonManifest:
     try:
         data = natizon.loads(text, use_tuples=True)
     except Exception as exc:
-        raise ManifestError(f"Failed to parse ZON in {source}: {exc}") from exc
+        raise ManifestError(
+            _("Failed to parse ZON in {source}: {exc}").format(source=source, exc=exc)
+        ) from exc
 
     if not isinstance(data, dict):
-        raise ManifestError(f"Top-level ZON value in {source} must be a struct")
+        raise ManifestError(
+            _("Top-level ZON value in {source} must be a struct").format(source=source)
+        )
 
     name = _require_str(data, "name", source)
     version_raw = _require_str(data, "version", source)
     try:
         version = Version.parse(version_raw)
     except ValueError as exc:
-        raise ManifestError(f"Invalid semantic version {version_raw!r} in {source}: {exc}") from exc
+        raise ManifestError(
+            _("Invalid semantic version {version!r} in {source}: {exc}").format(
+                version=version_raw, source=source, exc=exc
+            )
+        ) from exc
 
     min_zig_raw = data.get("minimum_zig_version")
     minimum_zig_version: Version | None = None

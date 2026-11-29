@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from zig_recipe.errors import ConfigError
+from zig_recipe.i18n import _
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,17 +22,20 @@ class TargetTriple:
         """Parse `<cpu>-<os>` or `<cpu>-<os>-<abi>`, dropping version suffixes."""
         cleaned = raw.strip()
         if not cleaned:
-            raise ConfigError("Target triple cannot be empty.")
+            raise ConfigError(_("Target triple cannot be empty."))
         parts = cleaned.split("-")
         if len(parts) not in (2, 3) or any(not p for p in parts):
             raise ConfigError(
-                f"Invalid Zig target triple {raw!r}: expected '<cpu>-<os>' or '<cpu>-<os>-<abi>'."
+                _(
+                    "Invalid Zig target triple {raw!r}: "
+                    "expected '<cpu>-<os>' or '<cpu>-<os>-<abi>'."
+                ).format(raw=raw)
             )
         cpu = parts[0]
         os_name = parts[1].split(".", 1)[0]
         abi = parts[2].split(".", 1)[0] if len(parts) == 3 else None
         if not os_name or (abi is not None and not abi):
-            raise ConfigError(f"Invalid Zig target triple {raw!r}.")
+            raise ConfigError(_("Invalid Zig target triple {raw!r}.").format(raw=raw))
         return cls(raw=cleaned, cpu=cpu, os=os_name, abi=abi)
 
 

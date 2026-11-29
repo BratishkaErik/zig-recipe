@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from rich.table import Table
 
+from zig_recipe.i18n import _
 from zig_recipe.model import FeatureConjunction, RecipeModel, UsageKind
 from zig_recipe.targets import TargetCondition, TargetFeatureCondition
 
@@ -27,7 +28,7 @@ def _format_usage_cell(
             parts.extend(" && ".join(conj) for conj in feature_conditions)
         elif not target_feature_conditions:
             parts.extend(used_in)
-        return f"conditional ({', '.join(parts)})"
+        return _("conditional ({details})").format(details=", ".join(parts))
     return usage.value
 
 
@@ -37,21 +38,22 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
         f"[bold]{model.project_name}[/bold] {model.project_version} (Zig {model.zig_version.raw})"
     )
     if model.summary:
-        console.print(f"Summary: {model.summary}")
+        console.print(_("Summary: {value}").format(value=model.summary))
     if model.homepage:
-        console.print(f"Homepage: {' '.join(model.homepage)}")
+        console.print(_("Homepage: {value}").format(value=" ".join(model.homepage)))
     if model.license:
-        console.print(f"License: {model.license}")
+        console.print(_("License: {value}").format(value=model.license))
     pass_names = ", ".join(p.name for p in model.passes)
-    console.print(f"Passes: {pass_names}")
-    console.print(f"C/C++ sources detected: {'yes' if model.has_c_sources else 'no'}")
+    console.print(_("Passes: {value}").format(value=pass_names))
+    c_answer = _("yes") if model.has_c_sources else _("no")
+    console.print(_("C/C++ sources detected: {value}").format(value=c_answer))
 
     if model.packages:
-        dep_table = Table(title="Dependencies")
-        dep_table.add_column("Name / Hash")
-        dep_table.add_column("Kind")
-        dep_table.add_column("Usage")
-        dep_table.add_column("URL")
+        dep_table = Table(title=_("Dependencies"))
+        dep_table.add_column(_("Name / Hash"))
+        dep_table.add_column(_("Kind"))
+        dep_table.add_column(_("Usage"))
+        dep_table.add_column(_("URL"))
         for pkg in model.packages:
             dep_table.add_row(
                 pkg.name or pkg.hash[:16],
@@ -68,10 +70,10 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
         console.print(dep_table)
 
     if model.user_options:
-        opt_table = Table(title="Build Options")
-        opt_table.add_column("Option")
-        opt_table.add_column("Type")
-        opt_table.add_column("Description")
+        opt_table = Table(title=_("Build Options"))
+        opt_table.add_column(_("Option"))
+        opt_table.add_column(_("Type"))
+        opt_table.add_column(_("Description"))
         for opt in model.user_options:
             opt_table.add_row(
                 f"-D{opt.name}",
@@ -81,11 +83,11 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
         console.print(opt_table)
 
     if model.system_libraries:
-        lib_table = Table(title="System Libraries")
-        lib_table.add_column("Library")
-        lib_table.add_column("Usage")
-        lib_table.add_column("pkg-config")
-        lib_table.add_column("Used By")
+        lib_table = Table(title=_("System Libraries"))
+        lib_table.add_column(_("Library"))
+        lib_table.add_column(_("Usage"))
+        lib_table.add_column(_("pkg-config"))
+        lib_table.add_column(_("Used By"))
         for lib in model.system_libraries:
             users = ", ".join(f"{u.kind.replace('_', '-')} {u.name}" for u in lib.used_by)
             lib_table.add_row(
@@ -103,22 +105,22 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
         console.print(lib_table)
 
     if model.system_integrations:
-        si_table = Table(title="System Integrations")
-        si_table.add_column("Name")
-        si_table.add_column("Enabled with --system")
+        si_table = Table(title=_("System Integrations"))
+        si_table.add_column(_("Name"))
+        si_table.add_column(_("Enabled with --system"))
         for si in model.system_integrations:
-            si_table.add_row(si.name, "yes" if si.enabled else "no")
+            si_table.add_row(si.name, _("yes") if si.enabled else _("no"))
         console.print(si_table)
 
     if model.top_level_steps:
-        step_table = Table(title="Top-Level Steps")
-        step_table.add_column("Step")
-        step_table.add_column("Default")
-        step_table.add_column("Description")
+        step_table = Table(title=_("Top-Level Steps"))
+        step_table.add_column(_("Step"))
+        step_table.add_column(_("Default"))
+        step_table.add_column(_("Description"))
         for step in model.top_level_steps:
             step_table.add_row(step.name, "*" if step.is_default else "", step.description)
         console.print(step_table)
 
     if model.warnings:
         for warning in model.warnings:
-            console.print(f"[yellow]Warning:[/yellow] {warning}")
+            console.print(f"[yellow]{_('Warning:')}[/yellow] {warning}")

@@ -9,6 +9,7 @@ from pathlib import Path
 from platformdirs import user_config_path
 
 from zig_recipe.errors import ConfigError
+from zig_recipe.i18n import _
 from zig_recipe.targets import TargetTriple
 
 RESERVED_VARIANT_NAMES = frozenset({"default", "__all_on__"})
@@ -111,15 +112,15 @@ def merge_gentoo_config(
 def _validate_variant_name(name: str) -> str:
     cleaned = name.strip()
     if not cleaned:
-        raise ConfigError("Variant name cannot be empty.")
+        raise ConfigError(_("Variant name cannot be empty."))
     if cleaned in RESERVED_VARIANT_NAMES or cleaned.startswith("target:"):
-        raise ConfigError(f"Variant name {cleaned!r} is reserved.")
+        raise ConfigError(_("Variant name {name!r} is reserved.").format(name=cleaned))
     return cleaned
 
 
 def _validate_str_list(value: object, *, field: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise ConfigError(f"Expected a list of strings for {field!r}.")
+        raise ConfigError(_("Expected a list of strings for {field!r}.").format(field=field))
     return tuple(value)
 
 
@@ -127,7 +128,7 @@ def _validate_optional_str(value: object, *, field: str) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
-        raise ConfigError(f"Expected a string for {field!r}.")
+        raise ConfigError(_("Expected a string for {field!r}.").format(field=field))
     return value
 
 
@@ -138,17 +139,23 @@ def _validate_str_or_list(value: object, *, field: str) -> tuple[str, ...]:
         return (value,) if value.strip() else ()
     if isinstance(value, list) and all(isinstance(item, str) for item in value):
         return tuple(item for item in value if item.strip())
-    raise ConfigError(f"Expected a string or list of strings for {field!r}.")
+    raise ConfigError(_("Expected a string or list of strings for {field!r}.").format(field=field))
 
 
 def _parse_package_section(raw_pkg: object, *, source: str) -> PackageMetadata:
     if raw_pkg is None:
         return PackageMetadata()
     if not isinstance(raw_pkg, dict):
-        raise ConfigError(f"Expected [package] table in {source}.")
+        raise ConfigError(
+            _("Expected [{section}] table in {source}.").format(section="package", source=source)
+        )
     unknown = set(raw_pkg.keys()) - {"description", "homepage", "license"}
     if unknown:
-        raise ConfigError(f"Unknown key(s) in [package] ({source}): {', '.join(sorted(unknown))}.")
+        raise ConfigError(
+            _("Unknown key(s) in [{section}] ({source}): {keys}.").format(
+                section="package", source=source, keys=", ".join(sorted(unknown))
+            )
+        )
     return PackageMetadata(
         description=_validate_optional_str(raw_pkg.get("description"), field="package.description"),
         homepage=_validate_str_or_list(raw_pkg.get("homepage"), field="package.homepage"),
@@ -160,10 +167,16 @@ def _parse_general_section(raw_general: object, *, source: str) -> GeneralConfig
     if raw_general is None:
         return GeneralConfig()
     if not isinstance(raw_general, dict):
-        raise ConfigError(f"Expected [general] table in {source}.")
+        raise ConfigError(
+            _("Expected [{section}] table in {source}.").format(section="general", source=source)
+        )
     unknown = set(raw_general.keys()) - {"zig", "cache_dir"}
     if unknown:
-        raise ConfigError(f"Unknown key(s) in [general] ({source}): {', '.join(sorted(unknown))}.")
+        raise ConfigError(
+            _("Unknown key(s) in [{section}] ({source}): {keys}.").format(
+                section="general", source=source, keys=", ".join(sorted(unknown))
+            )
+        )
     zig_exe = _validate_optional_str(raw_general.get("zig"), field="general.zig")
     raw_cache = _validate_optional_str(raw_general.get("cache_dir"), field="general.cache_dir")
     cache_dir = Path(raw_cache).expanduser() if raw_cache else None
@@ -174,7 +187,9 @@ def _parse_targets(raw_targets: object, *, source: str) -> tuple[TargetSpec, ...
     if raw_targets is None:
         return ()
     if not isinstance(raw_targets, list):
-        raise ConfigError(f"Expected a list for 'build.targets' in {source}.")
+        raise ConfigError(
+            _("Expected a list for 'build.targets' in {source}.").format(source=source)
+        )
     targets: list[TargetSpec] = []
     seen: set[str] = set()
     for idx, entry in enumerate(raw_targets):
@@ -185,20 +200,31 @@ def _parse_targets(raw_targets: object, *, source: str) -> tuple[TargetSpec, ...
             unknown_keys = set(entry.keys()) - {"target", "args"}
             if unknown_keys:
                 raise ConfigError(
-                    f"Unknown key(s) in build.targets[{idx}] ({source}): "
-                    f"{', '.join(sorted(unknown_keys))}."
+                    _("Unknown key(s) in build.targets[{idx}] ({source}): {keys}.").format(
+                        idx=idx, source=source, keys=", ".join(sorted(unknown_keys))
+                    )
                 )
             if "target" not in entry or not isinstance(entry["target"], str):
-                raise ConfigError(f"build.targets[{idx}] ({source}) must define a string 'target'.")
+                raise ConfigError(
+                    _("build.targets[{idx}] ({source}) must define a string 'target'.").format(
+                        idx=idx, source=source
+                    )
+                )
             triple = TargetTriple.parse(entry["target"])
             args = _validate_str_list(entry.get("args", []), field=f"build.targets[{idx}].args")
         else:
             raise ConfigError(
-                f"build.targets[{idx}] ({source}) must be a Zig target string or "
-                "a table with 'target' and optional 'args'."
+                _(
+                    "build.targets[{idx}] ({source}) must be a Zig target string or "
+                    "a table with 'target' and optional 'args'."
+                ).format(idx=idx, source=source)
             )
         if triple.raw in seen:
-            raise ConfigError(f"Duplicate target {triple.raw!r} in build.targets ({source}).")
+            raise ConfigError(
+                _("Duplicate target {target!r} in build.targets ({source}).").format(
+                    target=triple.raw, source=source
+                )
+            )
         seen.add(triple.raw)
         targets.append(TargetSpec(target=triple.raw, args=args))
     return tuple(targets)
@@ -208,21 +234,33 @@ def _parse_build_section(raw_build: object, *, source: str) -> PassConfig:
     if raw_build is None:
         return PassConfig()
     if not isinstance(raw_build, dict):
-        raise ConfigError(f"Expected [build] table in {source}.")
+        raise ConfigError(
+            _("Expected [{section}] table in {source}.").format(section="build", source=source)
+        )
     unknown = set(raw_build.keys()) - {"base_args", "variants", "targets", "check_test"}
     if unknown:
-        raise ConfigError(f"Unknown key(s) in [build] ({source}): {', '.join(sorted(unknown))}.")
+        raise ConfigError(
+            _("Unknown key(s) in [{section}] ({source}): {keys}.").format(
+                section="build", source=source, keys=", ".join(sorted(unknown))
+            )
+        )
 
     base_args = _validate_str_list(raw_build.get("base_args", []), field="build.base_args")
     targets = _parse_targets(raw_build.get("targets"), source=source)
 
     raw_check_test = raw_build.get("check_test", True)
     if not isinstance(raw_check_test, bool):
-        raise ConfigError(f"Expected a boolean for 'build.check_test' in {source}.")
+        raise ConfigError(
+            _("Expected a boolean for 'build.check_test' in {source}.").format(source=source)
+        )
 
     raw_variants = raw_build.get("variants", {})
     if not isinstance(raw_variants, dict):
-        raise ConfigError(f"Expected [build.variants] table in {source}.")
+        raise ConfigError(
+            _("Expected [{section}] table in {source}.").format(
+                section="build.variants", source=source
+            )
+        )
 
     variants: list[VariantSpec] = []
     for raw_name, entry in raw_variants.items():
@@ -230,24 +268,32 @@ def _parse_build_section(raw_build: object, *, source: str) -> PassConfig:
         if isinstance(entry, list):
             on_args = _validate_str_list(entry, field=f"build.variants.{name}")
             if not on_args:
-                raise ConfigError(f"build.variants.{name} must not be empty.")
+                raise ConfigError(_("build.variants.{name} must not be empty.").format(name=name))
             variants.append(VariantSpec(name=name, on_args=on_args))
         elif isinstance(entry, dict):
             unknown_keys = set(entry.keys()) - {"on", "off"}
             if unknown_keys:
                 raise ConfigError(
-                    f"Unknown key(s) in build.variants.{name}: {', '.join(sorted(unknown_keys))}."
+                    _("Unknown key(s) in build.variants.{name}: {keys}.").format(
+                        name=name, keys=", ".join(sorted(unknown_keys))
+                    )
                 )
             if "on" not in entry:
-                raise ConfigError(f"build.variants.{name} table must define 'on'.")
+                raise ConfigError(
+                    _("build.variants.{name} table must define 'on'.").format(name=name)
+                )
             on_args = _validate_str_list(entry["on"], field=f"build.variants.{name}.on")
             if not on_args:
-                raise ConfigError(f"build.variants.{name}.on must not be empty.")
+                raise ConfigError(
+                    _("build.variants.{name}.on must not be empty.").format(name=name)
+                )
             off_args = _validate_str_list(entry.get("off", []), field=f"build.variants.{name}.off")
             variants.append(VariantSpec(name=name, on_args=on_args, off_args=off_args))
         else:
             raise ConfigError(
-                f"build.variants.{name} must be a list of args or a table with 'on'/'off' lists."
+                _(
+                    "build.variants.{name} must be a list of args or a table with 'on'/'off' lists."
+                ).format(name=name)
             )
 
     return PassConfig(
@@ -269,29 +315,41 @@ def _parse_output_section(
     if raw_output is None:
         return GentooOutputConfig()
     if not isinstance(raw_output, dict):
-        raise ConfigError(f"Expected [output] table in {source}.")
+        raise ConfigError(
+            _("Expected [{section}] table in {source}.").format(section="output", source=source)
+        )
     unknown_targets = set(raw_output.keys()) - {"gentoo"}
     if unknown_targets:
         raise ConfigError(
-            f"Unknown key(s) in [output] ({source}): {', '.join(sorted(unknown_targets))}."
+            _("Unknown key(s) in [{section}] ({source}): {keys}.").format(
+                section="output", source=source, keys=", ".join(sorted(unknown_targets))
+            )
         )
 
     raw_gentoo = raw_output.get("gentoo")
     if raw_gentoo is None:
         return GentooOutputConfig()
     if not isinstance(raw_gentoo, dict):
-        raise ConfigError(f"Expected [output.gentoo] table in {source}.")
+        raise ConfigError(
+            _("Expected [{section}] table in {source}.").format(
+                section="output.gentoo", source=source
+            )
+        )
 
     unknown_keys = set(raw_gentoo.keys()) - allowed_gentoo_keys
     if unknown_keys:
         raise ConfigError(
-            f"Unknown key(s) in [output.gentoo] ({source}): {', '.join(sorted(unknown_keys))}."
+            _("Unknown key(s) in [{section}] ({source}): {keys}.").format(
+                section="output.gentoo", source=source, keys=", ".join(sorted(unknown_keys))
+            )
         )
 
     comments = _validate_optional_str(raw_gentoo.get("comments"), field="output.gentoo.comments")
     if comments is not None and comments not in _VALID_GENTOO_COMMENTS:
         raise ConfigError(
-            f"Invalid output.gentoo.comments {comments!r}: expected full, compact, or none."
+            _("Invalid output.gentoo.comments {value!r}: expected full, compact, or none.").format(
+                value=comments
+            )
         )
 
     unused_deps = _validate_optional_str(
@@ -299,7 +357,9 @@ def _parse_output_section(
     )
     if unused_deps is not None and unused_deps not in _VALID_GENTOO_UNUSED_DEPS:
         raise ConfigError(
-            f"Invalid output.gentoo.unused_deps {unused_deps!r}: expected comment, drop, or keep."
+            _(
+                "Invalid output.gentoo.unused_deps {value!r}: expected comment, drop, or keep."
+            ).format(value=unused_deps)
         )
 
     src_uri = _validate_str_or_list(raw_gentoo.get("src_uri"), field="output.gentoo.src_uri")
@@ -312,7 +372,7 @@ def _parse_output_section(
     elif isinstance(raw_keywords, list) and all(isinstance(item, str) for item in raw_keywords):
         keywords = " ".join(item.strip() for item in raw_keywords if item.strip())
     else:
-        raise ConfigError("Expected a string or list of strings for 'output.gentoo.keywords'.")
+        raise ConfigError(_("Expected a string or list of strings for 'output.gentoo.keywords'."))
 
     license_str = _validate_optional_str(raw_gentoo.get("license"), field="output.gentoo.license")
 
@@ -330,12 +390,16 @@ def load_config_text(text: str, *, source: str = "<stdin>") -> RecipeConfig:
     try:
         raw = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
-        raise ConfigError(f"Failed to parse config {source}: {exc}") from exc
+        raise ConfigError(
+            _("Failed to parse config {source}: {exc}").format(source=source, exc=exc)
+        ) from exc
 
     unknown_top = set(raw.keys()) - {"package", "build", "output"}
     if unknown_top:
         raise ConfigError(
-            f"Unknown top-level key(s) in {source}: {', '.join(sorted(unknown_top))}."
+            _("Unknown top-level key(s) in {source}: {keys}.").format(
+                source=source, keys=", ".join(sorted(unknown_top))
+            )
         )
 
     return RecipeConfig(
@@ -350,12 +414,16 @@ def load_user_config_text(text: str, *, source: str = "<user-config>") -> UserCo
     try:
         raw = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
-        raise ConfigError(f"Failed to parse user config {source}: {exc}") from exc
+        raise ConfigError(
+            _("Failed to parse user config {source}: {exc}").format(source=source, exc=exc)
+        ) from exc
 
     unknown_top = set(raw.keys()) - {"general", "output"}
     if unknown_top:
         raise ConfigError(
-            f"Unknown top-level key(s) in user config {source}: {', '.join(sorted(unknown_top))}."
+            _("Unknown top-level key(s) in user config {source}: {keys}.").format(
+                source=source, keys=", ".join(sorted(unknown_top))
+            )
         )
 
     return UserConfig(
@@ -376,18 +444,22 @@ def load_user_config_file(path: Path | None = None) -> UserConfig:
     try:
         text = cfg_path.read_text(encoding="utf-8")
     except OSError as exc:
-        raise ConfigError(f"Failed to read user config {cfg_path}: {exc}") from exc
+        raise ConfigError(
+            _("Failed to read user config {path}: {exc}").format(path=cfg_path, exc=exc)
+        ) from exc
     return load_user_config_text(text, source=str(cfg_path))
 
 
 def load_config_file(path: Path) -> RecipeConfig:
     """Load a TOML configuration file (`[package]`, `[build]`, `[output.gentoo]`)."""
     if not path.is_file():
-        raise ConfigError(f"Config file not found: {path}")
+        raise ConfigError(_("Config file not found: {path}").format(path=path))
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
-        raise ConfigError(f"Failed to read config file {path}: {exc}") from exc
+        raise ConfigError(
+            _("Failed to read config file {path}: {exc}").format(path=path, exc=exc)
+        ) from exc
     return load_config_text(text, source=str(path))
 
 

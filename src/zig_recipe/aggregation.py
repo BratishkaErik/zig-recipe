@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from zig_recipe.i18n import _
 from zig_recipe.planner import PassKind
 from zig_recipe.targets import (
     TargetCondition,
@@ -152,8 +153,11 @@ def classify_item_passes(
                     feature_conditions=(narrowed_combo,),
                 )
             warnings.append(
-                f"{item_label} is only required when multiple variants are enabled together "
-                "(not in default or any single-variant pass); verify its USE condition manually."
+                _(
+                    "{item} is only required when multiple variants are enabled together "
+                    "(not in baseline or any single-variant pass); verify its USE condition "
+                    "manually."
+                ).format(item=item_label)
             )
             return ItemClassification(usage=UsageKind.CONDITIONAL, used_in=("all_variants",))
         return ItemClassification(usage=UsageKind.UNUSED, used_in=())
@@ -232,8 +236,11 @@ def classify_item_passes(
                 feature_conditions=(narrowed_combo,),
             )
         warnings.append(
-            f"{item_label} is only required when multiple variants are enabled together "
-            "(not in baseline or any single-variant pass); verify its USE condition manually."
+            _(
+                "{item} is only required when multiple variants are enabled together "
+                "(not in baseline or any single-variant pass); verify its USE condition "
+                "manually."
+            ).format(item=item_label)
         )
         return ItemClassification(usage=UsageKind.CONDITIONAL, used_in=("all_variants",))
     return ItemClassification(usage=UsageKind.UNUSED, used_in=())

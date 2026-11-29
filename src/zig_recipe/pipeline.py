@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from zig_recipe.aggregation import InteractionCombos
 from zig_recipe.config import GentooOutputConfig, PassConfig, RecipeConfig, TargetSpec
 from zig_recipe.errors import ZigProcessError
+from zig_recipe.i18n import _, ngettext
 from zig_recipe.model import FeatureConjunction, PassInfo, PassResult, RecipeModel
 from zig_recipe.planner import (
     PassKind,
@@ -190,11 +191,15 @@ def analyze_project(
 
     if fetch and manifest.dependencies:
         if progress is not None:
-            progress.set_stage(f"Fetching dependencies for {manifest.name} {manifest.version_raw}")
+            progress.set_stage(
+                _("Fetching dependencies for {name} {version}").format(
+                    name=manifest.name, version=manifest.version_raw
+                )
+            )
         inspector.fetch_all(project_dir=paths.root_dir, build_zig=paths.build_zig)
 
     if progress is not None:
-        progress.set_stage("Resolving dependency URLs")
+        progress.set_stage(_("Resolving dependency URLs"))
     resolved_deps = resolve_dependencies(
         root_dir=paths.root_dir,
         root_manifest=manifest,
@@ -227,8 +232,11 @@ def analyze_project(
     estimated_total = len(baseline_invocations) + len(effective_config.variants)
     if progress is not None:
         progress.set_stage(
-            f"Inspecting {manifest.name} ({estimated_total} pass"
-            f"{'es' if estimated_total != 1 else ''})",
+            ngettext(
+                "Inspecting {name} ({count} pass)",
+                "Inspecting {name} ({count} passes)",
+                estimated_total,
+            ).format(name=manifest.name, count=estimated_total),
             total=estimated_total,
         )
 
@@ -239,7 +247,9 @@ def analyze_project(
     # Run baseline/target passes first so we learn which -D options are lists vs scalars.
     for invocation in baseline_invocations:
         if progress is not None:
-            progress.set_stage(f"Inspecting pass '{invocation.name}'", total=estimated_total)
+            progress.set_stage(
+                _("Inspecting pass '{name}'").format(name=invocation.name), total=estimated_total
+            )
         if invocation.kind is PassKind.TARGET:
             logger.info("Inspecting target '%s'...", invocation.target)
         cfg_path = inspector.inspect_configuration(
@@ -294,7 +304,9 @@ def analyze_project(
 
     for invocation in variant_invocations:
         if progress is not None:
-            progress.set_stage(f"Inspecting pass '{invocation.name}'", total=total_passes)
+            progress.set_stage(
+                _("Inspecting pass '{name}'").format(name=invocation.name), total=total_passes
+            )
         if invocation.kind is PassKind.ALL_ON:
             logger.info("Checking multi-variant interaction pass (all variants on)...")
             try:

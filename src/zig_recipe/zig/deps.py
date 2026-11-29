@@ -12,6 +12,7 @@ from typing import Literal
 from yarl import URL
 
 from zig_recipe.errors import DependencyError, ManifestError
+from zig_recipe.i18n import _
 from zig_recipe.zig.manifest import (
     LocalDependency,
     RemoteDependency,
@@ -245,7 +246,9 @@ def pack_git_dependencies_tarball(
         for pkg in git_packages:
             src_dir = packages_dir / pkg.hash
             if not src_dir.is_dir():
-                raise DependencyError(f"Cached git dependency directory missing: {src_dir}")
+                raise DependencyError(
+                    _("Cached git dependency directory missing: {path}").format(path=src_dir)
+                )
             inner_path = output_dir / pkg.filename
             with tarfile.open(inner_path, mode="w:gz", compresslevel=6) as inner_tar:
                 for entry in sorted(src_dir.rglob("*")):

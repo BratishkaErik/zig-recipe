@@ -47,10 +47,16 @@ zig-recipe = "zig_recipe.cli:app"
 
 [dependency-groups]
 dev = [
+    "babel>=2.16.0",
     "pytest>=8.3.0",
     "ruff>=0.11.0",
     "ty>=0.0.1a7",
 ]
+
+[tool.babel]
+[[tool.babel.mappings]]
+method = "python"
+pattern = "src/zig_recipe/**.py"
 
 [tool.flit.module]
 name = "zig_recipe"

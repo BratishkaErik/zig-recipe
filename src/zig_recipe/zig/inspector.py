@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from semver import Version
 
 from zig_recipe.errors import ZigProcessError, ZigVersionError
+from zig_recipe.i18n import _
 from zig_recipe.zig.cache import CacheDirs
 
 if TYPE_CHECKING:
@@ -45,12 +46,16 @@ class ZigVersion:
         try:
             ver = Version.parse(text)
         except ValueError as exc:
-            raise ZigVersionError(f"Could not parse Zig version {text!r}: {exc}") from exc
+            raise ZigVersionError(
+                _("Could not parse Zig version {text!r}: {exc}").format(text=text, exc=exc)
+            ) from exc
 
         base = Version(ver.major, ver.minor, ver.patch)
         if base < MIN_ZIG_VERSION:
             raise ZigVersionError(
-                f"Zig {text} is not supported by zig-recipe (requires Zig >= {MIN_ZIG_VERSION})."
+                _(
+                    "Zig {text} is not supported by zig-recipe (requires Zig >= {min_version})."
+                ).format(text=text, min_version=MIN_ZIG_VERSION)
             )
         return cls(raw=text, semver=ver)
 
@@ -241,7 +246,9 @@ class ZigInspector:
         if not cfg_path.is_absolute():
             cfg_path = (project_dir / cfg_path).resolve()
         if not cfg_path.is_file():
-            raise ZigProcessError(f"Configuration file does not exist: {cfg_path}")
+            raise ZigProcessError(
+                _("Configuration file does not exist: {path}").format(path=cfg_path)
+            )
         return cfg_path
 
     def dump_configuration(
@@ -256,7 +263,9 @@ class ZigInspector:
         try:
             payload = json.loads(dump_proc.stdout)
         except json.JSONDecodeError as exc:
-            raise ZigProcessError(f"Failed to parse dump_config JSON output: {exc}") from exc
+            raise ZigProcessError(
+                _("Failed to parse dump_config JSON output: {exc}").format(exc=exc)
+            ) from exc
 
         return parse_inspection_payload(payload)
 
@@ -303,7 +312,9 @@ class ZigInspector:
             cwd=self.cache.tools_dir,
         )
         if not bin_path.is_file():
-            raise ZigProcessError(f"Failed to produce helper binary at {bin_path}")
+            raise ZigProcessError(
+                _("Failed to produce helper binary at {path}").format(path=bin_path)
+            )
         return bin_path
 
     def _run(
@@ -330,15 +341,19 @@ class ZigInspector:
                     check=False,
                 )
         except FileNotFoundError as exc:
-            raise ZigProcessError(f"Executable not found: {cmd[0]}") from exc
+            raise ZigProcessError(_("Executable not found: {exe}").format(exe=cmd[0])) from exc
         except OSError as exc:
-            raise ZigProcessError(f"Failed to run {cmd[0]}: {exc}") from exc
+            raise ZigProcessError(
+                _("Failed to run {exe}: {exc}").format(exe=cmd[0], exc=exc)
+            ) from exc
 
         if proc.returncode != 0:
             stderr = proc.stderr.strip()
             stdout = proc.stdout.strip()
             detail = stderr or stdout or f"exit code {proc.returncode}"
-            raise ZigProcessError(f"Command failed ({' '.join(cmd)}):\n{detail}")
+            raise ZigProcessError(
+                _("Command failed ({cmd}):\n{detail}").format(cmd=" ".join(cmd), detail=detail)
+            )
         return proc
 
 

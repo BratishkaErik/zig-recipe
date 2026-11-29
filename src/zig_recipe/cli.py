@@ -33,6 +33,7 @@ from zig_recipe.gentoo.renderer import (
     render_gentoo_ebuild,
     resolve_unused_deps_mode,
 )
+from zig_recipe.i18n import _
 from zig_recipe.jinja import render_template
 from zig_recipe.model import RecipeModel
 from zig_recipe.pipeline import analyze_project
@@ -41,7 +42,7 @@ from zig_recipe.ui.tables import print_inspect_tables
 
 app = typer.Typer(
     name="zig-recipe",
-    help="Generate package manager recipes from Zig projects.",
+    help=_("Generate package manager recipes from Zig projects."),
     no_args_is_help=True,
     add_completion=False,
 )
@@ -66,19 +67,19 @@ class InspectFormat(StrEnum):
 ProjectArg = Annotated[
     Path | None,
     typer.Argument(
-        help="Project directory or build.zig (defaults to current directory).",
+        help=_("Project directory or build.zig (defaults to current directory)."),
         show_default=False,
     ),
 ]
 ZigOpt = Annotated[
     str | None,
-    typer.Option("--zig", help="Zig executable to use (default: zig).", show_default=False),
+    typer.Option("--zig", help=_("Zig executable to use (default: zig)."), show_default=False),
 ]
 ConfigOpt = Annotated[
     str | None,
     typer.Option(
         "--config",
-        help="TOML configuration file ('-' for stdin).",
+        help=_("TOML configuration file ('-' for stdin)."),
         show_default=False,
     ),
 ]
@@ -86,26 +87,26 @@ NoUserConfigOpt = Annotated[
     bool,
     typer.Option(
         "--no-user-config",
-        help="Ignore the user config file (~/.config/zig-recipe/config.toml).",
-        rich_help_panel="Advanced",
+        help=_("Ignore the user config file (~/.config/zig-recipe/config.toml)."),
+        rich_help_panel=_("Advanced"),
     ),
 ]
 FetchOpt = Annotated[
     bool,
     typer.Option(
         "--fetch/--no-fetch",
-        help="Download missing dependencies into cache (use --no-fetch to run offline).",
+        help=_("Download missing dependencies into cache (use --no-fetch to run offline)."),
     ),
 ]
 TarballDirOpt = Annotated[
     Path | None,
     typer.Option(
         "--tarball-dir",
-        help=(
+        help=_(
             "Where to save the bundled git-dependencies archive, if any git URLs "
             "cannot be converted to tarballs."
         ),
-        rich_help_panel="Advanced",
+        rich_help_panel=_("Advanced"),
     ),
 ]
 CacheDirOpt = Annotated[
@@ -113,8 +114,8 @@ CacheDirOpt = Annotated[
     typer.Option(
         "--cache-dir",
         envvar="ZIG_RECIPE_CACHE_DIR",
-        help="Override zig-recipe cache directory.",
-        rich_help_panel="Advanced",
+        help=_("Override zig-recipe cache directory."),
+        rich_help_panel=_("Advanced"),
     ),
 ]
 
@@ -133,7 +134,7 @@ def main_callback(
             "--version",
             callback=_version_callback,
             is_eager=True,
-            help="Show zig-recipe version and exit.",
+            help=_("Show zig-recipe version and exit."),
         ),
     ] = False,
     log_level: Annotated[
@@ -142,7 +143,7 @@ def main_callback(
             "--log-level",
             "-l",
             case_sensitive=False,
-            help="Logging verbosity.",
+            help=_("Logging verbosity."),
         ),
     ] = LogLevel.INFO,
 ) -> None:
@@ -230,10 +231,16 @@ def _write_output(content: str, output: str | None, default_name: str) -> None:
     target = Path(output) if output is not None else Path(default_name)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8", newline="\n")
-    stderr_console.print(f"[green]Wrote[/green] {target}")
+    stderr_console.print(f"[green]{_('Wrote')}[/green] {target}")
 
 
 @app.command(
+    help=_(
+        "Generate a Gentoo ebuild.\n\n"
+        "Any arguments after '--' are forwarded to 'zig build' as base arguments "
+        "(e.g. '-- -Dbackend=wayland'). Use '--config' to run additional variant "
+        "passes and detect conditional dependencies."
+    ),
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
 )
 def gentoo(
@@ -244,7 +251,7 @@ def gentoo(
         typer.Option(
             "--output",
             "-o",
-            help=(
+            help=_(
                 "Output path ('-' for stdout; defaults to <name>-<version>.ebuild, "
                 "or stdout with --deps-only)."
             ),
@@ -256,7 +263,7 @@ def gentoo(
         typer.Option(
             "--comments",
             case_sensitive=False,
-            help="Comment detail level: full, compact, or none (default: full).",
+            help=_("Comment detail level: full, compact, or none (default: full)."),
             show_default=False,
         ),
     ] = None,
@@ -265,7 +272,7 @@ def gentoo(
         typer.Option(
             "--unused-deps",
             case_sensitive=False,
-            help=(
+            help=_(
                 "How to handle unused dependencies in ZBS_DEPENDENCIES "
                 "(default: comment, or drop with --comments none)."
             ),
@@ -276,7 +283,7 @@ def gentoo(
         bool,
         typer.Option(
             "--deps-only",
-            help="Print only the ZBS_DEPENDENCIES array (handy when bumping an ebuild).",
+            help=_("Print only the ZBS_DEPENDENCIES array (handy when bumping an ebuild)."),
         ),
     ] = False,
     config: ConfigOpt = None,
@@ -285,19 +292,19 @@ def gentoo(
         Path | None,
         typer.Option(
             "--template",
-            help="Custom Jinja2 template overriding the built-in one.",
-            rich_help_panel="Advanced",
+            help=_("Custom Jinja2 template overriding the built-in one."),
+            rich_help_panel=_("Advanced"),
         ),
     ] = None,
     experimental_zbs_packages: Annotated[
         bool,
         typer.Option(
             "--experimental-zbs-packages",
-            help=(
+            help=_(
                 "Emit ZBS_PACKAGES / ZBS_BUNDLED_PACKAGES with conditional SRC_URI "
                 "(requires zig.eclass support)."
             ),
-            rich_help_panel="Advanced",
+            rich_help_panel=_("Advanced"),
         ),
     ] = False,
     no_user_config: NoUserConfigOpt = False,
@@ -316,7 +323,7 @@ def gentoo(
             config_source=config,
             no_user_config=no_user_config,
         )
-        _, recipe_cfg, _ = configs
+        _user_cfg, recipe_cfg, _pass_cfg = configs
         effective_comments = (
             comments
             if comments is not None
@@ -364,7 +371,7 @@ def gentoo(
                 template_path=template,
             )
     except ZigRecipeError as exc:
-        stderr_console.print(f"[red]Error:[/red] {exc}")
+        stderr_console.print(f"[red]{_('Error:')}[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
     effective_output = output if output is not None else ("-" if deps_only else None)
@@ -372,6 +379,12 @@ def gentoo(
 
 
 @app.command(
+    help=_(
+        "Print build metadata (packages, options, system libraries) as a table or JSON.\n\n"
+        "Any arguments after '--' are forwarded to 'zig build' as base arguments "
+        "(e.g. '-- -Dbackend=wayland'). Use '--config' to run additional variant "
+        "passes and detect conditional dependencies."
+    ),
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
 )
 def inspect(
@@ -379,7 +392,7 @@ def inspect(
     project: ProjectArg = None,
     fmt: Annotated[
         InspectFormat,
-        typer.Option("--format", "-f", case_sensitive=False, help="Output format."),
+        typer.Option("--format", "-f", case_sensitive=False, help=_("Output format.")),
     ] = InspectFormat.TABLE,
     zig: ZigOpt = None,
     config: ConfigOpt = None,
@@ -404,7 +417,7 @@ def inspect(
             cache_dir=cache_dir,
         )
     except ZigRecipeError as exc:
-        stderr_console.print(f"[red]Error:[/red] {exc}")
+        stderr_console.print(f"[red]{_('Error:')}[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
     if fmt is InspectFormat.JSON:
@@ -414,18 +427,24 @@ def inspect(
 
 
 @app.command(
+    help=_(
+        "Generate a recipe using a custom Jinja2 template.\n\n"
+        "Any arguments after '--' are forwarded to 'zig build' as base arguments "
+        "(e.g. '-- -Dbackend=wayland'). Use '--config' to run additional variant "
+        "passes and detect conditional dependencies."
+    ),
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
 )
 def render(
     ctx: typer.Context,
     template: Annotated[
         Path,
-        typer.Argument(help="Path to a Jinja2 template file."),
+        typer.Argument(help=_("Path to a Jinja2 template file.")),
     ],
     project: ProjectArg = None,
     output: Annotated[
         str,
-        typer.Option("--output", "-o", help="Output file path ('-' for stdout)."),
+        typer.Option("--output", "-o", help=_("Output file path ('-' for stdout).")),
     ] = "-",
     zig: ZigOpt = None,
     config: ConfigOpt = None,
@@ -453,7 +472,7 @@ def render(
         )
         rendered = render_template(model, template_path=template)
     except ZigRecipeError as exc:
-        stderr_console.print(f"[red]Error:[/red] {exc}")
+        stderr_console.print(f"[red]{_('Error:')}[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
     _write_output(rendered, output, "recipe.out")

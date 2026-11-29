@@ -11,6 +11,7 @@ from zig_recipe.gentoo.targets import (
     format_gentoo_condition_hint,
     target_condition_to_gentoo_flags,
 )
+from zig_recipe.i18n import _
 from zig_recipe.model import AggregatedPackage, RecipeModel
 
 VALID_USE_FLAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_@-]*$")
@@ -45,8 +46,10 @@ def resolve_unused_deps_mode(
         return UnusedDepsMode.DROP if comments is CommentStyle.NONE else UnusedDepsMode.COMMENT
     if comments is CommentStyle.NONE and unused_deps is UnusedDepsMode.COMMENT:
         raise ConfigError(
-            "--comments none cannot be combined with --unused-deps comment; "
-            "use --unused-deps drop or --unused-deps keep."
+            _(
+                "--comments none cannot be combined with --unused-deps comment; "
+                "use --unused-deps drop or --unused-deps keep."
+            )
         )
     return unused_deps
 
