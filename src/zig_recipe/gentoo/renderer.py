@@ -10,6 +10,7 @@ from textwrap import wrap
 from typing import Any
 
 from zig_recipe import __version__
+from zig_recipe.gentoo.atoms import GentooAtomResolver
 from zig_recipe.gentoo.packages import (
     VALID_USE_FLAG_RE,
     CommentStyle,
@@ -38,6 +39,89 @@ __all__ = [
 
 def _format_library_users(users: tuple[LibraryUser, ...]) -> str:
     return ", ".join(f"({u.kind.replace('_', '-')}) {u.name}" for u in users)
+
+
+def _format_item_condition(item: Any) -> str:
+    return format_gentoo_condition_hint(
+        item.used_in,
+        getattr(item, "target_conditions", ()),
+        getattr(item, "feature_conditions", ()),
+        getattr(item, "target_feature_conditions", ()),
+    )
+
+
+def _atom_suffix(hint: str | None) -> str:
+    return f" -> {hint}" if hint else ""
+
+
+def _format_detected_deps_lines(
+    model: RecipeModel,
+    *,
+    comments: CommentStyle,
+    library_atoms: dict[str, str],
+    program_atoms: dict[tuple[str, ...], str],
+) -> tuple[str, ...]:
+    """Format `# Detected system libraries` and `# Detected build-time tools` comment lines."""
+    if comments is CommentStyle.NONE or not (model.system_libraries or model.find_programs):
+        return ()
+
+    lines: list[str] = []
+    if comments is CommentStyle.FULL:
+        if model.system_libraries:
+            lines.append("# Detected system libraries:")
+            for lib in model.always_libraries:
+                details = f" ({lib.pkg_config_hint})" if lib.pkg_config_hint else ""
+                atom = _atom_suffix(library_atoms.get(lib.name))
+                lines.append(
+                    f"# * {lib.name}{details}{atom}, used by: {_format_library_users(lib.used_by)}."
+                )
+            for lib in model.conditional_libraries:
+                cond = _format_item_condition(lib)
+                details = f"{cond}, {lib.pkg_config_hint}" if lib.pkg_config_hint else cond
+                atom = _atom_suffix(library_atoms.get(lib.name))
+                users = _format_library_users(lib.used_by)
+                lines.append(f"# * {lib.name} ({details}){atom}, used by: {users}.")
+        if model.find_programs:
+            if lines:
+                lines.append("")
+            lines.append("# Detected build-time tools:")
+            for prog in model.always_programs:
+                lines.append(
+                    f"# * {' | '.join(prog.names)}{_atom_suffix(program_atoms.get(prog.names))}"
+                )
+            for prog in model.conditional_programs:
+                cond = _format_item_condition(prog)
+                atom = _atom_suffix(program_atoms.get(prog.names))
+                lines.append(f"# * {' | '.join(prog.names)} ({cond}){atom}")
+        return tuple(lines)
+
+    # Compact style: one summary line per category.
+    if model.always_libraries:
+        items = [
+            f"{lib.name}{_atom_suffix(library_atoms.get(lib.name))}"
+            for lib in model.always_libraries
+        ]
+        lines.append(f"# Detected system libraries: {', '.join(items)}")
+    if model.conditional_libraries:
+        items = [
+            f"{lib.name} ({_format_item_condition(lib)}){_atom_suffix(library_atoms.get(lib.name))}"
+            for lib in model.conditional_libraries
+        ]
+        lines.append(f"# Conditional system libraries: {', '.join(items)}")
+    if model.always_programs:
+        items = [
+            f"{'|'.join(prog.names)}{_atom_suffix(program_atoms.get(prog.names))}"
+            for prog in model.always_programs
+        ]
+        lines.append(f"# Detected build-time tools: {', '.join(items)}")
+    if model.conditional_programs:
+        items = [
+            f"{'|'.join(prog.names)} ({_format_item_condition(prog)})"
+            f"{_atom_suffix(program_atoms.get(prog.names))}"
+            for prog in model.conditional_programs
+        ]
+        lines.append(f"# Conditional build-time tools: {', '.join(items)}")
+    return tuple(lines)
 
 
 def gentoo_zig_slot(version: ZigVersion) -> str:
@@ -248,6 +332,7 @@ def build_gentoo_context(
     unused_deps: UnusedDepsMode | None = None,
     use_zbs_packages: bool = False,
     year: int | None = None,
+    atom_resolver: GentooAtomResolver | None = None,
 ) -> dict[str, Any]:
     """Build template context for Gentoo EAPI 8 ebuild rendering."""
     effective_unused = resolve_unused_deps_mode(comments, unused_deps)
@@ -269,6 +354,26 @@ def build_gentoo_context(
     )
     cfg_plan = _build_gentoo_configure(model)
     pkg_plan = build_zbs_package_plan(model, unused_deps=effective_unused, comments=comments)
+
+    library_atoms: dict[str, str] = {}
+    program_atoms: dict[tuple[str, ...], str] = {}
+    if comments is not CommentStyle.NONE and (model.system_libraries or model.find_programs):
+        resolver = atom_resolver if atom_resolver is not None else GentooAtomResolver()
+        for lib in model.system_libraries:
+            hint = resolver.resolve_library(lib).format_hint()
+            if hint is not None:
+                library_atoms[lib.name] = hint
+        for prog in model.find_programs:
+            hint = resolver.resolve_program(prog).format_hint()
+            if hint is not None:
+                program_atoms[prog.names] = hint
+
+    detected_deps_lines = _format_detected_deps_lines(
+        model,
+        comments=comments,
+        library_atoms=library_atoms,
+        program_atoms=program_atoms,
+    )
 
     always_tarballs = model.always_tarballs
     conditional_tarballs = model.conditional_tarballs
@@ -342,9 +447,12 @@ def build_gentoo_context(
         "system_libraries": model.system_libraries,
         "always_libraries": model.always_libraries,
         "conditional_libraries": model.conditional_libraries,
+        "library_atoms": library_atoms,
         "find_programs": model.find_programs,
         "always_programs": model.always_programs,
         "conditional_programs": model.conditional_programs,
+        "program_atoms": program_atoms,
+        "detected_deps_lines": detected_deps_lines,
         "user_options": model.user_options,
         "system_integrations": model.system_integrations,
         "enabled_integrations": enabled_integrations,
@@ -361,6 +469,7 @@ def render_gentoo_ebuild(
     use_zbs_packages: bool = False,
     template_path: Path | None = None,
     year: int | None = None,
+    atom_resolver: GentooAtomResolver | None = None,
 ) -> str:
     """Render a Gentoo EAPI 8 ebuild using a built-in or custom Jinja2 template."""
     effective_unused = resolve_unused_deps_mode(comments, unused_deps)
@@ -392,5 +501,6 @@ def render_gentoo_ebuild(
         unused_deps=effective_unused,
         use_zbs_packages=use_zbs_packages,
         year=year,
+        atom_resolver=atom_resolver,
     )
     return template.render(**context)

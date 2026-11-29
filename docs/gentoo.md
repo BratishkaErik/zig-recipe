@@ -62,6 +62,30 @@ vendored C libraries that are not needed in a Linux `--system` build.
 > there are no comments to emit. You can still pass `--unused-deps keep` if
 > you want unused entries included uncommented.
 
+### Package atom hints
+
+When `--comments` is `full` or `compact`, `zig-recipe gentoo` annotates detected
+system libraries and build-time tools with Gentoo package atom hints (such as
+`wayland-client -> dev-libs/wayland` or `m -> base system`). Resolution is
+completely offline and checks three layers in order:
+
+1. **Base system libraries:** standard `libc`/`libgcc` libraries (`c`, `m`,
+   `pthread`, `dl`, `rt`, etc.) are marked as `base system` since they do not
+   belong in `DEPEND`.
+2. **Local Gentoo VDB (`/var/db/pkg`):** on a Gentoo system, `zig-recipe`
+   scans installed package `CONTENTS`, `SLOT`, and `virtual/*/RDEPEND` files to
+   match `.pc` files, shared libraries, and executables (collapsing colliding
+   providers into a shared `virtual/*` when unambiguous). Non-Gentoo layouts at
+   `/var/db/pkg` (such as BSD package databases) are safely ignored.
+3. **Bundled binhost fallback:** for libraries not installed locally (or when
+   running on a non-Gentoo host), `zig-recipe` falls back to an offline index
+   of unambiguous shared-library providers generated from Gentoo's `x86-64`
+   binary package repository.
+
+Atom hints are advisory: verify whether each library belongs in `DEPEND`,
+`RDEPEND`, or both, and add subslot operators (`:=`) or USE dependencies as
+needed.
+
 ## Multi-pass mapping
 
 A single-pass `zig-recipe gentoo ./project` is enough when a package has no
@@ -200,12 +224,12 @@ KEYWORDS="~amd64"
 IUSE="X man"
 
 # Detected system libraries:
-# * libevdev, used by: (artifact) river, (module) c, (translate-c) translate-c.
-# * libinput, used by: (artifact) river, (module) c, (translate-c) translate-c.
-# * pixman-1, used by: (artifact) river.
-# * wayland-server, used by: (artifact) river.
+# * libevdev -> dev-libs/libevdev, used by: (artifact) river, (module) c, (translate-c) translate-c.
+# * libinput -> dev-libs/libinput, used by: (artifact) river, (module) c, (translate-c) translate-c.
+# * pixman-1 -> x11-libs/pixman, used by: (artifact) river.
+# * wayland-server -> dev-libs/wayland, used by: (artifact) river.
 # * wlroots-0.20, used by: (artifact) river, (module) c, (translate-c) translate-c.
-# * xkbcommon, used by: (artifact) river.
+# * xkbcommon -> x11-libs/libxkbcommon, used by: (artifact) river.
 
 src_configure() {
 	local my_zbs_args=(
@@ -234,8 +258,10 @@ src_configure() {
 `zig-recipe` handles dependency URLs, `ZIG_SLOT`, `IUSE`, and `src_configure()`,
 leaving a few Gentoo-specific details for you to finish:
 
-- **`DEPEND` and `RDEPEND`:** map the detected system libraries (such as
-  `libevdev` and `wlroots-0.20`) to Gentoo package atoms.
+- **`DEPEND` and `RDEPEND`:** review the suggested package atom hints for
+  detected system libraries (and look up any remaining ones such as
+  `wlroots-0.20`), deciding `DEPEND` vs `RDEPEND` and adding `:=` subslots or
+  USE dependencies where needed.
 - **`BDEPEND`:** add build-time tools such as code generators or documentation
   tools (including ones discovered through `b.findProgram` that `zig-recipe`
   cannot trace automatically).

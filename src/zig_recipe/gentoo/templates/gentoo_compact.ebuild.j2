@@ -148,20 +148,11 @@ REQUIRED_USE="{{ required_use | join(' ') }}"
 {%- if restrict_test %}
 RESTRICT="!test? ( test )"
 {%- endif %}
-{%- if system_libraries or find_programs %}
+{%- if detected_deps_lines %}
 {{ "" }}
-{%- if always_libraries %}
-# Detected system libraries: {{ always_libraries | map(attribute='name') | join(', ') }}
-{%- endif %}
-{%- if conditional_libraries %}
-# Conditional system libraries: {% for lib in conditional_libraries %}{{ lib.name }} ({{ lib | item_condition }}){% if not loop.last %}, {% endif %}{% endfor %}
-{%- endif %}
-{%- if always_programs %}
-# Detected build-time tools: {% for prog in always_programs %}{{ prog.names | join('|') }}{% if not loop.last %}, {% endif %}{% endfor %}
-{%- endif %}
-{%- if conditional_programs %}
-# Conditional build-time tools: {% for prog in conditional_programs %}{{ prog.names | join('|') }} ({{ prog | item_condition }}){% if not loop.last %}, {% endif %}{% endfor %}
-{%- endif %}
+{%- for line in detected_deps_lines %}
+{{ line }}
+{%- endfor %}
 {%- endif %}
 {%- if has_configure_body %}
 
