@@ -83,6 +83,20 @@ class TargetCondition:
         return ", ".join(parts)
 
 
+@dataclass(frozen=True, slots=True)
+class TargetFeatureCondition:
+    """A combined target + feature rule like `cpu=aarch64 && gpu`."""
+
+    target: TargetCondition
+    features: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        return {"target": self.target.to_dict(), "features": list(self.features)}
+
+    def format_short(self) -> str:
+        return f"{self.target.format_short()} && {' && '.join(self.features)}"
+
+
 def simplify_target_conditions(
     all_targets: tuple[TargetTriple, ...],
     matched_raw: frozenset[str],

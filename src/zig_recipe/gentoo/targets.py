@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zig_recipe.targets import TargetCondition
+from zig_recipe.targets import TargetCondition, TargetFeatureCondition
 
 ZIG_CPU_TO_GENTOO_ARCH: dict[str, str] = {
     "x86_64": "amd64",
@@ -77,6 +77,7 @@ def format_gentoo_condition_hint(
     used_in: tuple[str, ...],
     target_conditions: tuple[TargetCondition, ...] = (),
     feature_conditions: tuple[tuple[str, ...], ...] = (),
+    target_feature_conditions: tuple[TargetFeatureCondition, ...] = (),
 ) -> str:
     """Format target/feature conditions as Gentoo comments like `amd64? + elibc_musl?`."""
     parts: list[str] = []
@@ -86,10 +87,15 @@ def format_gentoo_condition_hint(
             parts.append(" + ".join(f"{f}?" for f in flags))
         else:
             parts.append(cond.format_short())
+    for tf in target_feature_conditions:
+        t_flags = target_condition_to_gentoo_flags(tf.target)
+        t_part = [f"{f}?" for f in t_flags] if t_flags else [tf.target.format_short()]
+        f_part = [f"{f}?" for f in tf.features]
+        parts.append(" + ".join([*t_part, *f_part]))
     if feature_conditions:
         for conj in feature_conditions:
             parts.append(" + ".join(f"{f}?" for f in conj))
-    else:
+    elif not target_feature_conditions:
         for name in used_in:
             if name == "all_variants":
                 parts.append("combined USE flags")

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from rich.table import Table
 
 from zig_recipe.model import FeatureConjunction, RecipeModel, UsageKind
-from zig_recipe.targets import TargetCondition
+from zig_recipe.targets import TargetCondition, TargetFeatureCondition
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -18,12 +18,14 @@ def _format_usage_cell(
     used_in: tuple[str, ...],
     target_conditions: tuple[TargetCondition, ...] = (),
     feature_conditions: tuple[FeatureConjunction, ...] = (),
+    target_feature_conditions: tuple[TargetFeatureCondition, ...] = (),
 ) -> str:
     if usage is UsageKind.CONDITIONAL:
         parts = [c.format_short() for c in target_conditions]
+        parts.extend(tf.format_short() for tf in target_feature_conditions)
         if feature_conditions:
             parts.extend(" && ".join(conj) for conj in feature_conditions)
-        else:
+        elif not target_feature_conditions:
             parts.extend(used_in)
         return f"conditional ({', '.join(parts)})"
     return usage.value
@@ -55,7 +57,11 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
                 pkg.name or pkg.hash[:16],
                 pkg.kind,
                 _format_usage_cell(
-                    pkg.usage, pkg.used_in, pkg.target_conditions, pkg.feature_conditions
+                    pkg.usage,
+                    pkg.used_in,
+                    pkg.target_conditions,
+                    pkg.feature_conditions,
+                    pkg.target_feature_conditions,
                 ),
                 pkg.url,
             )
@@ -85,7 +91,11 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
             lib_table.add_row(
                 lib.name,
                 _format_usage_cell(
-                    lib.usage, lib.used_in, lib.target_conditions, lib.feature_conditions
+                    lib.usage,
+                    lib.used_in,
+                    lib.target_conditions,
+                    lib.feature_conditions,
+                    lib.target_feature_conditions,
                 ),
                 lib.use_pkg_config,
                 users,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from zig_recipe.config import PassConfig, VariantSpec
+from zig_recipe.config import PassConfig, TargetSpec, VariantSpec
 
 
 class PassKind(StrEnum):
@@ -100,15 +100,23 @@ def build_variant_subset_args(
     config: PassConfig,
     enabled_names: frozenset[str],
     *,
+    target_spec: TargetSpec | None = None,
     list_option_keys: frozenset[str] = frozenset(),
 ) -> tuple[str, ...]:
-    """Build `zig build` args on the primary target with only `enabled_names` turned on."""
-    primary_base, _ = _primary_base_and_target(config, list_option_keys=list_option_keys)
+    """Build `zig build` args on `target_spec` (or primary target) with `enabled_names` on."""
+    if target_spec is not None:
+        base = _merge_zig_args(
+            config.base_args,
+            (f"-Dtarget={target_spec.target}", *target_spec.args),
+            list_option_keys=list_option_keys,
+        )
+    else:
+        base, _ = _primary_base_and_target(config, list_option_keys=list_option_keys)
     on_args = tuple(arg for v in config.variants if v.name in enabled_names for arg in v.on_args)
     off_args = tuple(
         arg for v in config.variants if v.name not in enabled_names for arg in v.off_args
     )
-    with_off = _merge_zig_args(primary_base, off_args, list_option_keys=list_option_keys)
+    with_off = _merge_zig_args(base, off_args, list_option_keys=list_option_keys)
     return _merge_zig_args(with_off, on_args, list_option_keys=list_option_keys)
 
 
@@ -174,8 +182,8 @@ def build_variant_invocations(
         )
 
     compatible_variants = compatible_all_on_variants(config, list_option_keys=list_option_keys)
+    compat_names = frozenset(v.name for v in compatible_variants)
     if len(compatible_variants) >= 2:
-        compat_names = frozenset(v.name for v in compatible_variants)
         invocations.append(
             PlannedInvocation(
                 name="__all_on__",
@@ -186,6 +194,23 @@ def build_variant_invocations(
                 target=primary_target,
             )
         )
+    # On secondary targets (where individual variants aren't run), one all-on pass catches
+    # target+variant dependencies without running the full T x V matrix.
+    if compat_names and len(config.targets) > 1:
+        for spec in config.targets[1:]:
+            invocations.append(
+                PlannedInvocation(
+                    name=f"__all_on__:{spec.target}",
+                    args=build_variant_subset_args(
+                        config,
+                        compat_names,
+                        target_spec=spec,
+                        list_option_keys=list_option_keys,
+                    ),
+                    kind=PassKind.ALL_ON,
+                    target=spec.target,
+                )
+            )
 
     return tuple(invocations)
 

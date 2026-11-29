@@ -7,7 +7,12 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from zig_recipe.planner import PassKind
-from zig_recipe.targets import TargetCondition, TargetTriple, simplify_target_conditions
+from zig_recipe.targets import (
+    TargetCondition,
+    TargetFeatureCondition,
+    TargetTriple,
+    simplify_target_conditions,
+)
 from zig_recipe.zig.deps import ResolvedDependencies
 from zig_recipe.zig.inspector import LibraryUser, SystemLibrary
 
@@ -31,6 +36,7 @@ class ItemClassification:
     used_in: tuple[str, ...]
     target_conditions: tuple[TargetCondition, ...] = ()
     feature_conditions: tuple[FeatureConjunction, ...] = ()
+    target_feature_conditions: tuple[TargetFeatureCondition, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +53,7 @@ class PassPartition:
     """Summary of which targets and variant names were inspected."""
 
     target_triples: tuple[TargetTriple, ...]
+    all_on_triples: tuple[TargetTriple, ...]
     primary_target: str | None
     has_targets: bool
     variant_names: tuple[str, ...]
@@ -56,6 +63,8 @@ def partition_passes(pass_results: tuple[PassResult, ...]) -> PassPartition:
     """Collect the configured target triples and variant names from completed passes."""
     triples: list[TargetTriple] = []
     seen_targets: set[str] = set()
+    all_on_triples: list[TargetTriple] = []
+    seen_all_on_targets: set[str] = set()
     variant_names: list[str] = []
     seen_variants: set[str] = set()
     for pr in pass_results:
@@ -64,15 +73,28 @@ def partition_passes(pass_results: tuple[PassResult, ...]) -> PassPartition:
             if raw_target not in seen_targets:
                 seen_targets.add(raw_target)
                 triples.append(TargetTriple.parse(raw_target))
+        elif pr.info.kind == PassKind.ALL_ON or pr.info.name.startswith("__all_on__"):
+            if pr.info.target is not None and pr.info.target not in seen_all_on_targets:
+                seen_all_on_targets.add(pr.info.target)
+                all_on_triples.append(TargetTriple.parse(pr.info.target))
         elif (
-            pr.info.kind not in (PassKind.DEFAULT, PassKind.ALL_ON, PassKind.TEST)
-            and pr.info.name not in ("default", "__all_on__", "test")
+            pr.info.kind not in (PassKind.DEFAULT, PassKind.TEST)
+            and pr.info.name not in ("default", "test")
             and pr.info.name not in seen_variants
         ):
             seen_variants.add(pr.info.name)
             variant_names.append(pr.info.name)
+    # Variants always run on the primary target, so include it in the all-on target
+    # universe whenever secondary targets also ran an all-on pass.
+    if (
+        triples
+        and triples[0].raw not in seen_all_on_targets
+        and any(t.raw != triples[0].raw for t in all_on_triples)
+    ):
+        all_on_triples.insert(0, triples[0])
     return PassPartition(
         target_triples=tuple(triples),
+        all_on_triples=tuple(all_on_triples),
         primary_target=triples[0].raw if triples else None,
         has_targets=bool(triples),
         variant_names=tuple(variant_names),
@@ -93,8 +115,15 @@ def classify_item_passes(
     if not matched_passes:
         return ItemClassification(usage=UsageKind.UNUSED, used_in=())
 
-    in_all_on = any(p.kind == PassKind.ALL_ON or p.name == "__all_on__" for p in matched_passes)
-    non_all_on = [p for p in matched_passes if p.kind != PassKind.ALL_ON and p.name != "__all_on__"]
+    all_on_passes = [
+        p for p in matched_passes if p.kind == PassKind.ALL_ON or p.name.startswith("__all_on__")
+    ]
+    in_all_on = bool(all_on_passes)
+    non_all_on = [
+        p
+        for p in matched_passes
+        if p.kind != PassKind.ALL_ON and not p.name.startswith("__all_on__")
+    ]
     matched_names = {p.name for p in non_all_on}
 
     if not partition.has_targets:
@@ -172,6 +201,30 @@ def classify_item_passes(
             feature_conditions=fconds,
         )
     if in_all_on:
+        all_on_targets = frozenset(p.target for p in all_on_passes if p.target is not None)
+        all_on_tconds = (
+            simplify_target_conditions(partition.all_on_triples, all_on_targets)
+            if partition.all_on_triples
+            else None
+        )
+        # If it only appeared on a subset of targets in __all_on__, combine target + feature
+        # (or fall back to the wider target condition if no feature combo was narrowed).
+        if all_on_tconds:
+            if narrowed_combo:
+                tf_conds = tuple(
+                    TargetFeatureCondition(target=tc, features=narrowed_combo)
+                    for tc in all_on_tconds
+                )
+                return ItemClassification(
+                    usage=UsageKind.CONDITIONAL,
+                    used_in=narrowed_combo,
+                    target_feature_conditions=tf_conds,
+                )
+            return ItemClassification(
+                usage=UsageKind.CONDITIONAL,
+                used_in=(),
+                target_conditions=all_on_tconds,
+            )
         if narrowed_combo:
             return ItemClassification(
                 usage=UsageKind.CONDITIONAL,
@@ -217,6 +270,7 @@ def aggregate_packages(
                 used_in=cls.used_in,
                 target_conditions=cls.target_conditions,
                 feature_conditions=cls.feature_conditions,
+                target_feature_conditions=cls.target_feature_conditions,
             )
         )
     return tuple(result)
@@ -265,6 +319,7 @@ def aggregate_libraries(
                 used_in=cls.used_in,
                 target_conditions=cls.target_conditions,
                 feature_conditions=cls.feature_conditions,
+                target_feature_conditions=cls.target_feature_conditions,
             )
         )
     return tuple(result)
@@ -305,6 +360,7 @@ def aggregate_programs(
                 used_in=cls.used_in,
                 target_conditions=cls.target_conditions,
                 feature_conditions=cls.feature_conditions,
+                target_feature_conditions=cls.target_feature_conditions,
             )
         )
     return tuple(result)

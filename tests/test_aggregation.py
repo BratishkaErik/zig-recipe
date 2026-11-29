@@ -11,7 +11,7 @@ from zig_recipe.gentoo.renderer import CommentStyle, UnusedDepsMode, render_gent
 from zig_recipe.model import RecipeModel, UsageKind
 from zig_recipe.pipeline import _narrow_interaction_combo
 from zig_recipe.planner import PassKind
-from zig_recipe.targets import TargetCondition
+from zig_recipe.targets import TargetCondition, TargetFeatureCondition
 from zig_recipe.zig.deps import ResolvedDependencies
 from zig_recipe.zig.inspector import BuildInspection, ZigVersion
 
@@ -252,3 +252,90 @@ def test_delta_debugging_narrows_interaction_combo_and_renders_nested() -> None:
         """,
     )
     assert "multiple USE flags" not in (extract_ebuild_var(ebuild, "SRC_URI") or "")
+
+
+def test_secondary_target_all_on_catches_target_plus_variant_deps() -> None:
+    deps = ResolvedDependencies(
+        packages=(
+            make_package("core", "core-1.0-aaaa"),
+            make_package("arm_gpu", "arm_gpu-1.0-bbbb"),
+            make_package("arm_fallback", "arm_fallback-1.0-cccc"),
+        )
+    )
+    pass_cfg = PassConfig(
+        targets=(TargetSpec("x86_64-linux-gnu"), TargetSpec("aarch64-linux-gnu")),
+        variants=(
+            VariantSpec("gpu", ("-Dgpu=true",), ("-Dgpu=false",)),
+            VariantSpec("man", ("-Dman=true",), ("-Dman=false",)),
+        ),
+    )
+    passes = (
+        make_pass(
+            "target:x86_64-linux-gnu",
+            "core-1.0-aaaa",
+            kind=PassKind.TARGET,
+            target="x86_64-linux-gnu",
+        ),
+        make_pass(
+            "target:aarch64-linux-gnu",
+            "core-1.0-aaaa",
+            kind=PassKind.TARGET,
+            target="aarch64-linux-gnu",
+        ),
+        make_pass("gpu", "core-1.0-aaaa", kind=PassKind.VARIANT, target="x86_64-linux-gnu"),
+        make_pass("man", "core-1.0-aaaa", kind=PassKind.VARIANT, target="x86_64-linux-gnu"),
+        make_pass("__all_on__", "core-1.0-aaaa", kind=PassKind.ALL_ON, target="x86_64-linux-gnu"),
+        make_pass(
+            "__all_on__:aarch64-linux-gnu",
+            "core-1.0-aaaa",
+            "arm_gpu-1.0-bbbb",
+            "arm_fallback-1.0-cccc",
+            kind=PassKind.ALL_ON,
+            target="aarch64-linux-gnu",
+        ),
+    )
+    # Narrowing on a secondary target can shrink all the way down to a single variant (min_size=1).
+    narrowed = _narrow_interaction_combo(
+        compat_names=("gpu", "man"),
+        predicate=lambda insp: "arm_gpu-1.0-bbbb" in insp.used_package_hashes,
+        probe=lambda subset: (
+            make_inspection("arm_gpu-1.0-bbbb") if "gpu" in subset else make_inspection()
+        ),
+        min_size=1,
+    )
+    assert narrowed == ("gpu",)
+
+    # `arm_gpu` has a narrowed combo -> arm64? ( gpu? ).
+    # `arm_fallback` has no narrowed combo -> safely falls back to wider arm64?.
+    model = RecipeModel.from_passes(
+        project_name="armdemo",
+        project_version="1.0.0",
+        summary="ARM demo",
+        zig_version=ZigVersion.parse("0.17.1"),
+        dependencies=deps,
+        pass_results=passes,
+        pass_config=pass_cfg,
+        interactions=InteractionCombos(packages={"arm_gpu-1.0-bbbb": narrowed}),
+    )
+    by_name = {p.name: p for p in model.packages}
+    assert by_name["arm_gpu"].target_feature_conditions == (
+        TargetFeatureCondition(target=TargetCondition(cpu="aarch64"), features=("gpu",)),
+    )
+    assert by_name["arm_fallback"].target_conditions == (TargetCondition(cpu="aarch64"),)
+
+    ebuild = render_gentoo_ebuild(
+        model,
+        comments=CommentStyle.COMPACT,
+        unused_deps=UnusedDepsMode.DROP,
+        use_zbs_packages=True,
+        year=2026,
+    )
+    assert_ebuild_block(
+        ebuild,
+        """
+        arm64? (
+            gpu? ( ${ZBS_PACKAGES[arm_gpu]} )
+        )
+        """,
+    )
+    assert_ebuild_block(ebuild, "arm64? ( ${ZBS_PACKAGES[arm_fallback]} )")

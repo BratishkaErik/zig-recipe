@@ -212,13 +212,17 @@ def build_zbs_package_plan(
                 by_chain.setdefault(flags, []).append(entry.alias)
                 if len(flags) == 1:
                     by_flag.setdefault(flags[0], []).append(entry.alias)
+        for tf in entry.package.target_feature_conditions:
+            t_flags = target_condition_to_gentoo_flags(tf.target)
+            if t_flags and tf.features and all(_is_valid_flag_token(tok) for tok in tf.features):
+                by_chain.setdefault((*t_flags, *tf.features), []).append(entry.alias)
         if entry.package.feature_conditions:
             for conj in entry.package.feature_conditions:
                 if conj and all(_is_valid_flag_token(tok) for tok in conj):
                     by_chain.setdefault(conj, []).append(entry.alias)
                     if len(conj) == 1:
                         by_flag.setdefault(conj[0], []).append(entry.alias)
-        else:
+        elif not entry.package.target_feature_conditions:
             for flag in entry.package.used_in:
                 if flag == "all_variants":
                     interaction_aliases.append(entry.alias)
@@ -339,7 +343,10 @@ def _render_zbs_dependencies_only(
         for dep in conditional:
             if comments is not CommentStyle.NONE:
                 hint = format_gentoo_condition_hint(
-                    dep.used_in, dep.target_conditions, dep.feature_conditions
+                    dep.used_in,
+                    dep.target_conditions,
+                    dep.feature_conditions,
+                    dep.target_feature_conditions,
                 )
                 lines.append(f"\t[{dep.filename}]='{dep.url}' # {hint}")
             else:

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from zig_recipe.aggregation import InteractionCombos
-from zig_recipe.config import GentooOutputConfig, PassConfig, RecipeConfig
+from zig_recipe.config import GentooOutputConfig, PassConfig, RecipeConfig, TargetSpec
 from zig_recipe.errors import ZigProcessError
 from zig_recipe.model import FeatureConjunction, PassInfo, PassResult, RecipeModel
 from zig_recipe.planner import (
@@ -38,17 +38,18 @@ def _narrow_interaction_combo(
     compat_names: tuple[str, ...],
     predicate: Callable[[BuildInspection], bool],
     probe: Callable[[frozenset[str]], BuildInspection | None],
+    min_size: int = 2,
 ) -> FeatureConjunction:
     """Drop variants one by one until we find the smallest set where `predicate(insp)` still holds.
 
-    Takes at most `len(compat_names)` probes (and zero probes when there are only 2 variants).
+    Takes at most `len(compat_names)` probes (and zero when `len(compat_names) <= min_size`).
     """
     active = list(compat_names)
-    if len(active) <= 2:
+    if len(active) <= min_size:
         return tuple(active)
 
     for name in list(active):
-        if len(active) <= 2:
+        if len(active) <= min_size:
             break
         candidate = [n for n in active if n != name]
         insp = probe(frozenset(candidate))
@@ -66,16 +67,16 @@ def _resolve_all_on_interactions(
     project_dir: Path,
     build_zig: Path,
 ) -> InteractionCombos:
-    """Find the smallest `A && B` variant set for items that only appeared in `__all_on__`."""
-    all_on_res = next((pr for pr in pass_results if pr.info.kind is PassKind.ALL_ON), None)
-    if all_on_res is None:
+    """Narrow items that only appeared in `__all_on__` passes to their smallest variant set."""
+    all_on_passes = [pr for pr in pass_results if pr.info.kind is PassKind.ALL_ON]
+    if not all_on_passes:
         return InteractionCombos()
 
     compat_names = tuple(
         v.name
         for v in compatible_all_on_variants(effective_config, list_option_keys=list_option_keys)
     )
-    if len(compat_names) < 2:
+    if not compat_names:
         return InteractionCombos()
 
     non_all_on = [pr for pr in pass_results if pr.info.kind is not PassKind.ALL_ON]
@@ -83,56 +84,87 @@ def _resolve_all_on_interactions(
     seen_libs = {sl.name for pr in non_all_on for sl in pr.inspection.system_libraries}
     seen_progs = {p for pr in non_all_on for p in pr.inspection.find_programs}
 
-    combo_pkgs = sorted(all_on_res.inspection.used_package_hashes - seen_pkgs)
-    combo_libs = sorted({sl.name for sl in all_on_res.inspection.system_libraries} - seen_libs)
-    combo_progs = [p for p in all_on_res.inspection.find_programs if p not in seen_progs]
+    primary_target = effective_config.targets[0].target if effective_config.targets else None
+    specs_by_target = {spec.target: spec for spec in effective_config.targets}
 
-    if not (combo_pkgs or combo_libs or combo_progs):
-        return InteractionCombos()
+    pkg_combos: dict[str, FeatureConjunction] = {}
+    lib_combos: dict[str, FeatureConjunction] = {}
+    prog_combos: dict[tuple[str, ...], FeatureConjunction] = {}
 
-    probe_cache: dict[frozenset[str], BuildInspection | None] = {}
-
-    def _probe(subset: frozenset[str]) -> BuildInspection | None:
-        if subset in probe_cache:
-            return probe_cache[subset]
-        args = build_variant_subset_args(
-            effective_config, subset, list_option_keys=list_option_keys
+    for all_on_res in all_on_passes:
+        combo_pkgs = sorted(
+            h for h in all_on_res.inspection.used_package_hashes - seen_pkgs if h not in pkg_combos
         )
-        try:
-            insp = inspector.inspect(project_dir=project_dir, build_zig=build_zig, extra_args=args)
-        except ZigProcessError:
-            insp = None
-        probe_cache[subset] = insp
-        return insp
+        combo_libs = sorted(
+            n
+            for n in {sl.name for sl in all_on_res.inspection.system_libraries} - seen_libs
+            if n not in lib_combos
+        )
+        combo_progs = [
+            p
+            for p in all_on_res.inspection.find_programs
+            if p not in seen_progs and p not in prog_combos
+        ]
+        if not (combo_pkgs or combo_libs or combo_progs):
+            continue
 
-    return InteractionCombos(
-        packages={
-            pkg_hash: _narrow_interaction_combo(
+        is_primary = all_on_res.info.target == primary_target
+        min_size = 2 if is_primary else 1
+        target_spec = (
+            specs_by_target.get(all_on_res.info.target)
+            if all_on_res.info.target is not None
+            else None
+        )
+        probe_cache: dict[frozenset[str], BuildInspection | None] = {}
+
+        def _probe(
+            subset: frozenset[str],
+            *,
+            _cache: dict[frozenset[str], BuildInspection | None] = probe_cache,
+            _spec: TargetSpec | None = target_spec,
+        ) -> BuildInspection | None:
+            if subset in _cache:
+                return _cache[subset]
+            args = build_variant_subset_args(
+                effective_config,
+                subset,
+                target_spec=_spec,
+                list_option_keys=list_option_keys,
+            )
+            try:
+                insp = inspector.inspect(
+                    project_dir=project_dir, build_zig=build_zig, extra_args=args
+                )
+            except ZigProcessError:
+                insp = None
+            _cache[subset] = insp
+            return insp
+
+        for pkg_hash in combo_pkgs:
+            pkg_combos[pkg_hash] = _narrow_interaction_combo(
                 compat_names=compat_names,
                 predicate=lambda insp, h=pkg_hash: h in insp.used_package_hashes,
                 probe=_probe,
+                min_size=min_size,
             )
-            for pkg_hash in combo_pkgs
-        },
-        libraries={
-            lib_name: _narrow_interaction_combo(
+        for lib_name in combo_libs:
+            lib_combos[lib_name] = _narrow_interaction_combo(
                 compat_names=compat_names,
                 predicate=lambda insp, n=lib_name: any(
                     sl.name == n for sl in insp.system_libraries
                 ),
                 probe=_probe,
+                min_size=min_size,
             )
-            for lib_name in combo_libs
-        },
-        programs={
-            prog: _narrow_interaction_combo(
+        for prog in combo_progs:
+            prog_combos[prog] = _narrow_interaction_combo(
                 compat_names=compat_names,
                 predicate=lambda insp, p=prog: p in insp.find_programs,
                 probe=_probe,
+                min_size=min_size,
             )
-            for prog in combo_progs
-        },
-    )
+
+    return InteractionCombos(packages=pkg_combos, libraries=lib_combos, programs=prog_combos)
 
 
 def analyze_project(

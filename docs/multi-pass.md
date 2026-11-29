@@ -351,8 +351,10 @@ it as a table with `target` and `args`:
 ```
 
 When `targets` is configured, `zig-recipe` runs the baseline build (and `test`,
-unless `check_test = false`) once for each target, then runs your feature
-variants on the first target:
+unless `check_test = false`) once for each target, runs your feature variants
+on the first target, and runs one combined all-on pass on each remaining target
+so target-specific variant dependencies (such as `arm64` + `gpu`) are not
+missed:
 
 - An item needed on **every** configured target is classified as `always`.
 - An item needed on only a subset of targets is classified as `conditional`,

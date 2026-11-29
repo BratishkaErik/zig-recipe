@@ -211,3 +211,44 @@ def test_render_custom_template(zig_env: ZigTestEnv, tmp_path: Path) -> None:
     )
     assert res_render.exit_code == 0, res_render.output
     assert re.fullmatch(r"demo_app:0\.1\.0 \(\d+\.\d+, 2\)", res_render.stdout.strip())
+
+
+def test_multi_target_check_test_and_secondary_all_on(zig_env: ZigTestEnv) -> None:
+    """Real Zig cross-target check verifies targets, check_test=false, and target+variant deps."""
+    cfg_toml = """
+[build]
+check_test = false
+targets = [
+    "x86_64-linux-gnu",
+    "aarch64-linux-gnu",
+    "x86_64-linux-musl",
+]
+
+[build.variants]
+c = ["-Duse-c=true"]
+"""
+    res = zig_env.runner.invoke(
+        app,
+        [
+            "inspect",
+            str(zig_env.proj),
+            "--format",
+            "json",
+            "--config",
+            "-",
+            *zig_env.common,
+        ],
+        input=cfg_toml,
+    )
+    assert res.exit_code == 0, res.output
+    data = json.loads(res.stdout)
+    libs = {sl["name"]: sl for sl in data["build"]["system_libraries"]}
+
+    # check_test = false skips the test step.
+    assert "check-test-lib" not in libs
+    # Target-only lib simplifies to abi=musl.
+    assert libs["musl-compat"]["target_conditions"] == [{"abi": "musl"}]
+    # Secondary target all-on catches arm64 + c without running the full T x V matrix.
+    assert libs["arm-c-helper"]["target_feature_conditions"] == [
+        {"target": {"cpu": "aarch64"}, "features": ["c"]}
+    ]

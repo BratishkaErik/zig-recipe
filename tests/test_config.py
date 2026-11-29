@@ -227,13 +227,15 @@ def test_config_parses_hybrid_targets_and_check_test() -> None:
     )
 
     invs = build_zig_invocations(cfg.build)
-    # 3 targets + 2 variants + 1 all_on = 6 invocations
+    # 3 targets + 2 variants + 3 all_on (one per target, 2T + V) = 8 invocations
     assert [i.kind for i in invs] == [
         PassKind.TARGET,
         PassKind.TARGET,
         PassKind.TARGET,
         PassKind.VARIANT,
         PassKind.VARIANT,
+        PassKind.ALL_ON,
+        PassKind.ALL_ON,
         PassKind.ALL_ON,
     ]
     assert invs[0].args == (
@@ -250,6 +252,14 @@ def test_config_parses_hybrid_targets_and_check_test() -> None:
         "-Dw=false",
     )
     assert invs[5].args == ("-Doptimize=fast", "-Dtarget=x86_64-linux-gnu", "-Dx=true", "-Dw=true")
+    assert invs[6].args == ("-Doptimize=fast", "-Dtarget=aarch64-linux-gnu", "-Dx=true", "-Dw=true")
+    assert invs[7].args == (
+        "-Doptimize=fast",
+        "-Dtarget=aarch64-macos",
+        "-Dapp-runtime=none",
+        "-Dx=true",
+        "-Dw=true",
+    )
 
 
 def test_config_rejects_duplicate_targets_and_bad_check_test() -> None:

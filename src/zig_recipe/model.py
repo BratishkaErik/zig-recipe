@@ -16,7 +16,7 @@ from zig_recipe.aggregation import (
 )
 from zig_recipe.config import GentooOutputConfig, PassConfig
 from zig_recipe.planner import PassKind
-from zig_recipe.targets import TargetCondition
+from zig_recipe.targets import TargetCondition, TargetFeatureCondition
 from zig_recipe.zig.deps import ResolvedDependencies, ResolvedPackage
 from zig_recipe.zig.inspector import (
     BuildInspection,
@@ -51,12 +51,15 @@ def classify_usage(used_in: tuple[str, ...]) -> UsageKind:
 def _condition_fields(
     target_conditions: tuple[TargetCondition, ...],
     feature_conditions: tuple[FeatureConjunction, ...],
+    target_feature_conditions: tuple[TargetFeatureCondition, ...] = (),
 ) -> dict[str, Any]:
     fields: dict[str, Any] = {}
     if target_conditions:
         fields["target_conditions"] = [c.to_dict() for c in target_conditions]
     if feature_conditions:
         fields["feature_conditions"] = [list(c) for c in feature_conditions]
+    if target_feature_conditions:
+        fields["target_feature_conditions"] = [c.to_dict() for c in target_feature_conditions]
     return fields
 
 
@@ -88,6 +91,7 @@ class AggregatedPackage:
     used_in: tuple[str, ...]
     target_conditions: tuple[TargetCondition, ...] = ()
     feature_conditions: tuple[FeatureConjunction, ...] = ()
+    target_feature_conditions: tuple[TargetFeatureCondition, ...] = ()
 
     @property
     def hash(self) -> str:
@@ -123,6 +127,7 @@ class AggregatedLibrary:
     used_in: tuple[str, ...]
     target_conditions: tuple[TargetCondition, ...] = ()
     feature_conditions: tuple[FeatureConjunction, ...] = ()
+    target_feature_conditions: tuple[TargetFeatureCondition, ...] = ()
 
     @property
     def name(self) -> str:
@@ -150,6 +155,7 @@ class AggregatedProgram:
     used_in: tuple[str, ...]
     target_conditions: tuple[TargetCondition, ...] = ()
     feature_conditions: tuple[FeatureConjunction, ...] = ()
+    target_feature_conditions: tuple[TargetFeatureCondition, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,7 +339,9 @@ class RecipeModel:
                         "filename": p.filename,
                         "usage": p.usage.value,
                         "used_in": list(p.used_in),
-                        **_condition_fields(p.target_conditions, p.feature_conditions),
+                        **_condition_fields(
+                            p.target_conditions, p.feature_conditions, p.target_feature_conditions
+                        ),
                     }
                     for p in self.packages
                 ],
@@ -360,7 +368,11 @@ class RecipeModel:
                         "use_pkg_config": sl.use_pkg_config,
                         "usage": sl.usage.value,
                         "used_in": list(sl.used_in),
-                        **_condition_fields(sl.target_conditions, sl.feature_conditions),
+                        **_condition_fields(
+                            sl.target_conditions,
+                            sl.feature_conditions,
+                            sl.target_feature_conditions,
+                        ),
                     }
                     for sl in self.system_libraries
                 ],
@@ -377,7 +389,11 @@ class RecipeModel:
                         "names": list(prog.names),
                         "usage": prog.usage.value,
                         "used_in": list(prog.used_in),
-                        **_condition_fields(prog.target_conditions, prog.feature_conditions),
+                        **_condition_fields(
+                            prog.target_conditions,
+                            prog.feature_conditions,
+                            prog.target_feature_conditions,
+                        ),
                     }
                     for prog in self.find_programs
                 ],

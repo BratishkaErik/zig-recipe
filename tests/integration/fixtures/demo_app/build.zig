@@ -29,6 +29,12 @@ pub fn build(b: *std.Build) void {
     if (enable_c) {
         exe_mod.addCSourceFile(.{ .file = b.path("src/helper.c") });
     }
+    if (target.result.abi == .musl) {
+        exe_mod.linkSystemLibrary("musl-compat", .{});
+    }
+    if (target.result.cpu.arch == .aarch64 and enable_c) {
+        exe_mod.linkSystemLibrary("arm-c-helper", .{});
+    }
 
     const exe = b.addExecutable(.{
         .name = "demo_app",

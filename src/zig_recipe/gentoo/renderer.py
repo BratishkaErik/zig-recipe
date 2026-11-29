@@ -383,6 +383,7 @@ def render_gentoo_ebuild(
         item.used_in,
         getattr(item, "target_conditions", ()),
         getattr(item, "feature_conditions", ()),
+        getattr(item, "target_feature_conditions", ()),
     )
     template = env.from_string(template_text)
     context = build_gentoo_context(
