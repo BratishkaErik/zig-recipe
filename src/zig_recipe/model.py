@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from zig_recipe.aggregation import (
+    InteractionCombos,
+    aggregate_libraries,
+    aggregate_packages,
+    aggregate_programs,
+    partition_passes,
+)
 from zig_recipe.config import GentooOutputConfig, PassConfig
+from zig_recipe.planner import PassKind
+from zig_recipe.targets import TargetCondition
 from zig_recipe.zig.deps import ResolvedDependencies, ResolvedPackage
 from zig_recipe.zig.inspector import (
     BuildInspection,
@@ -19,6 +27,8 @@ from zig_recipe.zig.inspector import (
     UserOption,
     ZigVersion,
 )
+
+type FeatureConjunction = tuple[str, ...]
 
 
 class UsageKind(StrEnum):
@@ -38,6 +48,18 @@ def classify_usage(used_in: tuple[str, ...]) -> UsageKind:
     return UsageKind.CONDITIONAL
 
 
+def _condition_fields(
+    target_conditions: tuple[TargetCondition, ...],
+    feature_conditions: tuple[FeatureConjunction, ...],
+) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    if target_conditions:
+        fields["target_conditions"] = [c.to_dict() for c in target_conditions]
+    if feature_conditions:
+        fields["feature_conditions"] = [list(c) for c in feature_conditions]
+    return fields
+
+
 @dataclass(frozen=True, slots=True)
 class PassInfo:
     """Metadata describing a single inspection pass."""
@@ -45,6 +67,8 @@ class PassInfo:
     name: str
     args: tuple[str, ...]
     steps: tuple[str, ...]
+    kind: PassKind = PassKind.DEFAULT
+    target: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +86,8 @@ class AggregatedPackage:
     package: ResolvedPackage
     usage: UsageKind
     used_in: tuple[str, ...]
+    target_conditions: tuple[TargetCondition, ...] = ()
+    feature_conditions: tuple[FeatureConjunction, ...] = ()
 
     @property
     def hash(self) -> str:
@@ -95,6 +121,8 @@ class AggregatedLibrary:
     library: SystemLibrary
     usage: UsageKind
     used_in: tuple[str, ...]
+    target_conditions: tuple[TargetCondition, ...] = ()
+    feature_conditions: tuple[FeatureConjunction, ...] = ()
 
     @property
     def name(self) -> str:
@@ -120,82 +148,8 @@ class AggregatedProgram:
     names: tuple[str, ...]
     usage: UsageKind
     used_in: tuple[str, ...]
-
-
-def _aggregate_packages(
-    dependencies: ResolvedDependencies,
-    pass_results: tuple[PassResult, ...],
-) -> tuple[AggregatedPackage, ...]:
-    """Annotate resolved packages with multi-pass usage classification."""
-    pkg_passes: dict[str, list[str]] = defaultdict(list)
-    for pr in pass_results:
-        for pkg_hash in pr.inspection.used_package_hashes:
-            pkg_passes[pkg_hash].append(pr.info.name)
-
-    return tuple(
-        AggregatedPackage(
-            package=pkg,
-            usage=classify_usage(tuple(pkg_passes.get(pkg.hash, ()))),
-            used_in=tuple(pkg_passes.get(pkg.hash, ())),
-        )
-        for pkg in dependencies.packages
-    )
-
-
-def _aggregate_libraries(
-    pass_results: tuple[PassResult, ...],
-) -> tuple[AggregatedLibrary, ...]:
-    """Merge system libraries across all passes, preserving strongest pkg-config mode."""
-    lib_users: dict[str, set[LibraryUser]] = defaultdict(set)
-    lib_pkgcfg: dict[str, str] = {}
-    lib_passes: dict[str, list[str]] = defaultdict(list)
-    pkgcfg_rank = {"no": 0, "yes": 1, "force": 2}
-
-    for pr in pass_results:
-        for sl in pr.inspection.system_libraries:
-            lib_users[sl.name].update(sl.used_by)
-            prev = lib_pkgcfg.get(sl.name)
-            if prev is None or pkgcfg_rank.get(sl.use_pkg_config, 1) > pkgcfg_rank.get(prev, 1):
-                lib_pkgcfg[sl.name] = sl.use_pkg_config
-            if pr.info.name not in lib_passes[sl.name]:
-                lib_passes[sl.name].append(pr.info.name)
-
-    return tuple(
-        AggregatedLibrary(
-            library=SystemLibrary(
-                name=name,
-                used_by=tuple(sorted(lib_users[name], key=lambda u: (u.kind, u.name))),
-                use_pkg_config=lib_pkgcfg[name],
-            ),
-            usage=classify_usage(tuple(lib_passes[name])),
-            used_in=tuple(lib_passes[name]),
-        )
-        for name in sorted(lib_users)
-    )
-
-
-def _aggregate_programs(
-    pass_results: tuple[PassResult, ...],
-) -> tuple[AggregatedProgram, ...]:
-    """Merge `findProgramLazy` candidate lists across passes in first-seen order."""
-    prog_order: list[tuple[str, ...]] = []
-    prog_passes: dict[tuple[str, ...], list[str]] = {}
-    for pr in pass_results:
-        for names in pr.inspection.find_programs:
-            if names not in prog_passes:
-                prog_order.append(names)
-                prog_passes[names] = []
-            if pr.info.name not in prog_passes[names]:
-                prog_passes[names].append(pr.info.name)
-
-    return tuple(
-        AggregatedProgram(
-            names=names,
-            usage=classify_usage(tuple(prog_passes[names])),
-            used_in=tuple(prog_passes[names]),
-        )
-        for names in prog_order
-    )
+    target_conditions: tuple[TargetCondition, ...] = ()
+    feature_conditions: tuple[FeatureConjunction, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +173,7 @@ class RecipeModel:
     homepage: tuple[str, ...] = ()
     license: str | None = None
     gentoo_config: GentooOutputConfig = GentooOutputConfig()
+    warnings: tuple[str, ...] = ()
 
     @classmethod
     def from_passes(
@@ -234,6 +189,7 @@ class RecipeModel:
         homepage: tuple[str, ...] = (),
         license: str | None = None,
         gentoo_config: GentooOutputConfig | None = None,
+        interactions: InteractionCombos | None = None,
     ) -> RecipeModel:
         """Aggregate one or more inspection passes into a unified RecipeModel."""
         if not pass_results:
@@ -242,9 +198,17 @@ class RecipeModel:
         passes = tuple(pr.info for pr in pass_results)
         primary = pass_results[0].inspection
 
-        agg_packages = _aggregate_packages(dependencies, pass_results)
-        agg_libraries = _aggregate_libraries(pass_results)
-        agg_programs = _aggregate_programs(pass_results)
+        partition = partition_passes(pass_results)
+        warnings: list[str] = []
+        agg_packages = aggregate_packages(
+            dependencies, pass_results, partition, warnings, interactions=interactions
+        )
+        agg_libraries = aggregate_libraries(
+            pass_results, partition, warnings, interactions=interactions
+        )
+        agg_programs = aggregate_programs(
+            pass_results, partition, warnings, interactions=interactions
+        )
 
         # Union user options and system integrations (preserving primary order).
         opt_by_name: dict[str, UserOption] = {o.name: o for o in primary.user_options}
@@ -283,6 +247,7 @@ class RecipeModel:
             homepage=homepage,
             license=license,
             gentoo_config=gentoo_config if gentoo_config is not None else GentooOutputConfig(),
+            warnings=tuple(warnings),
         )
 
     @property
@@ -335,7 +300,7 @@ class RecipeModel:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize RecipeModel to a JSON-compatible dict."""
-        return {
+        data: dict[str, Any] = {
             "project": {
                 "name": self.project_name,
                 "version": self.project_version,
@@ -353,6 +318,7 @@ class RecipeModel:
                     "name": p.name,
                     "args": list(p.args),
                     "steps": list(p.steps),
+                    **({"target": p.target} if p.target is not None else {}),
                 }
                 for p in self.passes
             ],
@@ -367,6 +333,7 @@ class RecipeModel:
                         "filename": p.filename,
                         "usage": p.usage.value,
                         "used_in": list(p.used_in),
+                        **_condition_fields(p.target_conditions, p.feature_conditions),
                     }
                     for p in self.packages
                 ],
@@ -393,6 +360,7 @@ class RecipeModel:
                         "use_pkg_config": sl.use_pkg_config,
                         "usage": sl.usage.value,
                         "used_in": list(sl.used_in),
+                        **_condition_fields(sl.target_conditions, sl.feature_conditions),
                     }
                     for sl in self.system_libraries
                 ],
@@ -409,8 +377,12 @@ class RecipeModel:
                         "names": list(prog.names),
                         "usage": prog.usage.value,
                         "used_in": list(prog.used_in),
+                        **_condition_fields(prog.target_conditions, prog.feature_conditions),
                     }
                     for prog in self.find_programs
                 ],
             },
         }
+        if self.warnings:
+            data["warnings"] = list(self.warnings)
+        return data

@@ -123,6 +123,31 @@ You can also override your usual output style per project when needed:
 > your workflow (for example, alongside your packaging notes or in a separate
 > repository) and point `--config` at it.
 
+## Checking multiple targets and tests
+
+By default, `zig-recipe` inspects the host target and automatically traces the
+project's `test` step when one exists. Two optional `[build]` fields let you
+adjust that coverage:
+
+- `targets` checks the baseline build across several Zig target triples
+  (`"<cpu>-<os>"` or `"<cpu>-<os>-<abi>"`), or `{ target = "...", args = [...] }`
+  entries when a target needs extra build flags:
+
+  ```toml
+  [build]
+  targets = [
+      "x86_64-linux-gnu",
+      "aarch64-linux-gnu",
+      "x86_64-linux-musl",
+  ]
+  ```
+
+- `check_test = false` disables automatic tracing of the `test` step.
+
+See [Multi-Pass Analysis](multi-pass.md#checking-multiple-targets) for how
+multi-target classification works, and [Gentoo Ebuilds](gentoo.md) for how
+target conditions are rendered in Gentoo ebuilds.
+
 ## Using the config
 
 Pass your config file with `--config`:

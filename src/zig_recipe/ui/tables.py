@@ -6,30 +6,26 @@ from typing import TYPE_CHECKING
 
 from rich.table import Table
 
-from zig_recipe.model import RecipeModel, UsageKind
+from zig_recipe.model import FeatureConjunction, RecipeModel, UsageKind
+from zig_recipe.targets import TargetCondition
 
 if TYPE_CHECKING:
     from rich.console import Console
 
-_OPTION_TYPE_LABELS: dict[str, str] = {
-    "enum_list": "list of enums",
-    "list": "list of strings",
-    "build_id": "build ID",
-    "lazy_path": "LazyPath",
-    "lazy_path_list": "list of LazyPath",
-}
 
-
-def _format_option_type(type_id: str, values: tuple[str, ...] | None) -> str:
-    label = _OPTION_TYPE_LABELS.get(type_id, type_id)
-    if values:
-        return f"{label}: {' | '.join(values)}"
-    return label
-
-
-def _format_usage_cell(usage: UsageKind, used_in: tuple[str, ...]) -> str:
+def _format_usage_cell(
+    usage: UsageKind,
+    used_in: tuple[str, ...],
+    target_conditions: tuple[TargetCondition, ...] = (),
+    feature_conditions: tuple[FeatureConjunction, ...] = (),
+) -> str:
     if usage is UsageKind.CONDITIONAL:
-        return f"conditional ({', '.join(used_in)})"
+        parts = [c.format_short() for c in target_conditions]
+        if feature_conditions:
+            parts.extend(" && ".join(conj) for conj in feature_conditions)
+        else:
+            parts.extend(used_in)
+        return f"conditional ({', '.join(parts)})"
     return usage.value
 
 
@@ -58,7 +54,9 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
             dep_table.add_row(
                 pkg.name or pkg.hash[:16],
                 pkg.kind,
-                _format_usage_cell(pkg.usage, pkg.used_in),
+                _format_usage_cell(
+                    pkg.usage, pkg.used_in, pkg.target_conditions, pkg.feature_conditions
+                ),
                 pkg.url,
             )
         console.print(dep_table)
@@ -71,7 +69,7 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
         for opt in model.user_options:
             opt_table.add_row(
                 f"-D{opt.name}",
-                _format_option_type(opt.type_id, opt.values),
+                opt.formatted_type,
                 opt.description,
             )
         console.print(opt_table)
@@ -86,7 +84,9 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
             users = ", ".join(f"{u.kind.replace('_', '-')} {u.name}" for u in lib.used_by)
             lib_table.add_row(
                 lib.name,
-                _format_usage_cell(lib.usage, lib.used_in),
+                _format_usage_cell(
+                    lib.usage, lib.used_in, lib.target_conditions, lib.feature_conditions
+                ),
                 lib.use_pkg_config,
                 users,
             )
@@ -108,3 +108,7 @@ def print_inspect_tables(console: Console, model: RecipeModel) -> None:
         for step in model.top_level_steps:
             step_table.add_row(step.name, "*" if step.is_default else "", step.description)
         console.print(step_table)
+
+    if model.warnings:
+        for warning in model.warnings:
+            console.print(f"[yellow]Warning:[/yellow] {warning}")

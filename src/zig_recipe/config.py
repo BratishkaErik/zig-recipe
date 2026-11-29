@@ -1,4 +1,4 @@
-"""Configuration loading (global user config + project config) and pass-plan construction."""
+"""Configuration loading (global user config + project TOML config)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ from pathlib import Path
 from platformdirs import user_config_path
 
 from zig_recipe.errors import ConfigError
+from zig_recipe.targets import TargetTriple
 
-RESERVED_VARIANT_NAMES = frozenset({"default"})
+RESERVED_VARIANT_NAMES = frozenset({"default", "__all_on__"})
 _VALID_GENTOO_COMMENTS = frozenset({"full", "compact", "none"})
 _VALID_GENTOO_UNUSED_DEPS = frozenset({"comment", "drop", "keep"})
 
@@ -53,11 +54,21 @@ class VariantSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class TargetSpec:
+    """A configured Zig target triple with optional per-target build arg overrides."""
+
+    target: str
+    args: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class PassConfig:
-    """User-supplied base arguments and named variants for multi-pass analysis."""
+    """User-supplied base arguments, targets, and named variants for multi-pass analysis."""
 
     base_args: tuple[str, ...] = ()
     variants: tuple[VariantSpec, ...] = ()
+    targets: tuple[TargetSpec, ...] = ()
+    check_test: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,19 +108,11 @@ def merge_gentoo_config(
     )
 
 
-@dataclass(frozen=True, slots=True)
-class PlannedInvocation:
-    """A single `zig build --print-configuration-path` invocation to execute."""
-
-    name: str
-    args: tuple[str, ...]
-
-
 def _validate_variant_name(name: str) -> str:
     cleaned = name.strip()
     if not cleaned:
         raise ConfigError("Variant name cannot be empty.")
-    if cleaned in RESERVED_VARIANT_NAMES:
+    if cleaned in RESERVED_VARIANT_NAMES or cleaned.startswith("target:"):
         raise ConfigError(f"Variant name {cleaned!r} is reserved.")
     return cleaned
 
@@ -167,16 +170,55 @@ def _parse_general_section(raw_general: object, *, source: str) -> GeneralConfig
     return GeneralConfig(zig=zig_exe, cache_dir=cache_dir)
 
 
+def _parse_targets(raw_targets: object, *, source: str) -> tuple[TargetSpec, ...]:
+    if raw_targets is None:
+        return ()
+    if not isinstance(raw_targets, list):
+        raise ConfigError(f"Expected a list for 'build.targets' in {source}.")
+    targets: list[TargetSpec] = []
+    seen: set[str] = set()
+    for idx, entry in enumerate(raw_targets):
+        if isinstance(entry, str):
+            triple = TargetTriple.parse(entry)
+            args: tuple[str, ...] = ()
+        elif isinstance(entry, dict):
+            unknown_keys = set(entry.keys()) - {"target", "args"}
+            if unknown_keys:
+                raise ConfigError(
+                    f"Unknown key(s) in build.targets[{idx}] ({source}): "
+                    f"{', '.join(sorted(unknown_keys))}."
+                )
+            if "target" not in entry or not isinstance(entry["target"], str):
+                raise ConfigError(f"build.targets[{idx}] ({source}) must define a string 'target'.")
+            triple = TargetTriple.parse(entry["target"])
+            args = _validate_str_list(entry.get("args", []), field=f"build.targets[{idx}].args")
+        else:
+            raise ConfigError(
+                f"build.targets[{idx}] ({source}) must be a Zig target string or "
+                "a table with 'target' and optional 'args'."
+            )
+        if triple.raw in seen:
+            raise ConfigError(f"Duplicate target {triple.raw!r} in build.targets ({source}).")
+        seen.add(triple.raw)
+        targets.append(TargetSpec(target=triple.raw, args=args))
+    return tuple(targets)
+
+
 def _parse_build_section(raw_build: object, *, source: str) -> PassConfig:
     if raw_build is None:
         return PassConfig()
     if not isinstance(raw_build, dict):
         raise ConfigError(f"Expected [build] table in {source}.")
-    unknown = set(raw_build.keys()) - {"base_args", "variants"}
+    unknown = set(raw_build.keys()) - {"base_args", "variants", "targets", "check_test"}
     if unknown:
         raise ConfigError(f"Unknown key(s) in [build] ({source}): {', '.join(sorted(unknown))}.")
 
     base_args = _validate_str_list(raw_build.get("base_args", []), field="build.base_args")
+    targets = _parse_targets(raw_build.get("targets"), source=source)
+
+    raw_check_test = raw_build.get("check_test", True)
+    if not isinstance(raw_check_test, bool):
+        raise ConfigError(f"Expected a boolean for 'build.check_test' in {source}.")
 
     raw_variants = raw_build.get("variants", {})
     if not isinstance(raw_variants, dict):
@@ -208,7 +250,12 @@ def _parse_build_section(raw_build: object, *, source: str) -> PassConfig:
                 f"build.variants.{name} must be a list of args or a table with 'on'/'off' lists."
             )
 
-    return PassConfig(base_args=base_args, variants=tuple(variants))
+    return PassConfig(
+        base_args=base_args,
+        variants=tuple(variants),
+        targets=targets,
+        check_test=raw_check_test,
+    )
 
 
 def _parse_output_section(
@@ -352,46 +399,11 @@ def merge_pass_config(
     """Combine optional TOML config with extra CLI base args after `--`."""
     base_args = (file_config.base_args if file_config else ()) + cli_base_args
     variants = file_config.variants if file_config else ()
-    return PassConfig(base_args=base_args, variants=variants)
-
-
-def _d_option_key(arg: str) -> str | None:
-    """Return the option name for `-Dname` or `-Dname=value`, else None."""
-    if not arg.startswith("-D") or len(arg) <= 2:
-        return None
-    body = arg[2:]
-    return body.split("=", 1)[0]
-
-
-def _merge_zig_args(base: tuple[str, ...], overlay: tuple[str, ...]) -> tuple[str, ...]:
-    """Overlay Zig build args onto base args, replacing any overridden `-D<name>` options.
-
-    In Zig's `std.Build`, passing `-Dname=a -Dname=b` turns `name` into a list rather than
-    overriding `a` with `b`. Filtering overridden `-D` keys lets variants cleanly override
-    baseline `-D` options (including enum and bool options).
-    """
-    overlay_keys = {key for arg in overlay if (key := _d_option_key(arg)) is not None}
-    filtered = [arg for arg in base if _d_option_key(arg) not in overlay_keys]
-    return tuple(filtered) + overlay
-
-
-def build_zig_invocations(config: PassConfig) -> tuple[PlannedInvocation, ...]:
-    """Expand a PassConfig into `1 + N` Zig build invocations (`default` + each variant)."""
-    all_off = tuple(arg for v in config.variants for arg in v.off_args)
-    invocations: list[PlannedInvocation] = [
-        PlannedInvocation(name="default", args=_merge_zig_args(config.base_args, all_off))
-    ]
-
-    for variant in config.variants:
-        other_off = tuple(
-            arg for other in config.variants if other.name != variant.name for arg in other.off_args
-        )
-        base_with_off = _merge_zig_args(config.base_args, other_off)
-        invocations.append(
-            PlannedInvocation(
-                name=variant.name,
-                args=_merge_zig_args(base_with_off, variant.on_args),
-            )
-        )
-
-    return tuple(invocations)
+    targets = file_config.targets if file_config else ()
+    check_test = file_config.check_test if file_config else True
+    return PassConfig(
+        base_args=base_args,
+        variants=variants,
+        targets=targets,
+        check_test=check_test,
+    )

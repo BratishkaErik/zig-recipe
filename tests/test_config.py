@@ -11,9 +11,9 @@ from zig_recipe.config import (
     GentooOutputConfig,
     PackageMetadata,
     PassConfig,
+    TargetSpec,
     UserConfig,
     VariantSpec,
-    build_zig_invocations,
     load_config_file,
     load_config_text,
     load_user_config_text,
@@ -21,6 +21,7 @@ from zig_recipe.config import (
     merge_pass_config,
 )
 from zig_recipe.errors import ConfigError
+from zig_recipe.planner import PassKind, build_zig_invocations
 
 
 def test_load_config_text_validates_reserved_and_test_variants() -> None:
@@ -104,6 +105,16 @@ license = "GPL-3"
         (
             "wayland",
             ("-Dapp-runtime=gtk", "-fsys=freetype", "-Dgtk-x11=false", "-Dgtk-wayland=true"),
+        ),
+        (
+            "__all_on__",
+            (
+                "-Dapp-runtime=gtk",
+                "-fsys=freetype",
+                "-Demit-docs=true",
+                "-Dgtk-x11=true",
+                "-Dgtk-wayland=true",
+            ),
         ),
     ]
 
@@ -189,3 +200,81 @@ keywords = ["~amd64", "~arm64"]
         load_user_config_text('[package]\ndescription = "no"\n')
     with pytest.raises(ConfigError):
         load_user_config_text('[output.gentoo]\nsrc_uri = "https://example.org/a.tar.gz"\n')
+
+
+def test_config_parses_hybrid_targets_and_check_test() -> None:
+    cfg = load_config_text(
+        """
+        [build]
+        base_args = ["-Doptimize=fast"]
+        check_test = false
+        targets = [
+            "x86_64-linux-gnu",
+            "aarch64-linux-gnu",
+            { target = "aarch64-macos", args = ["-Dapp-runtime=none"] },
+        ]
+
+        [build.variants]
+        X = { on = ["-Dx=true"], off = ["-Dx=false"] }
+        wayland = { on = ["-Dw=true"], off = ["-Dw=false"] }
+        """
+    )
+    assert cfg.build.check_test is False
+    assert cfg.build.targets == (
+        TargetSpec(target="x86_64-linux-gnu"),
+        TargetSpec(target="aarch64-linux-gnu"),
+        TargetSpec(target="aarch64-macos", args=("-Dapp-runtime=none",)),
+    )
+
+    invs = build_zig_invocations(cfg.build)
+    # 3 targets + 2 variants + 1 all_on = 6 invocations
+    assert [i.kind for i in invs] == [
+        PassKind.TARGET,
+        PassKind.TARGET,
+        PassKind.TARGET,
+        PassKind.VARIANT,
+        PassKind.VARIANT,
+        PassKind.ALL_ON,
+    ]
+    assert invs[0].args == (
+        "-Doptimize=fast",
+        "-Dtarget=x86_64-linux-gnu",
+        "-Dx=false",
+        "-Dw=false",
+    )
+    assert invs[2].args == (
+        "-Doptimize=fast",
+        "-Dtarget=aarch64-macos",
+        "-Dapp-runtime=none",
+        "-Dx=false",
+        "-Dw=false",
+    )
+    assert invs[5].args == ("-Doptimize=fast", "-Dtarget=x86_64-linux-gnu", "-Dx=true", "-Dw=true")
+
+
+def test_config_rejects_duplicate_targets_and_bad_check_test() -> None:
+    with pytest.raises(ConfigError, match="Duplicate target"):
+        load_config_text('[build]\ntargets = ["x86_64-linux-gnu", "x86_64-linux-gnu"]\n')
+    with pytest.raises(ConfigError, match="check_test"):
+        load_config_text('[build]\ncheck_test = "yes"\n')
+
+
+def test_list_options_append_and_allow_all_on_while_scalars_override() -> None:
+    cfg = PassConfig(
+        base_args=("-Dbackends=headless",),
+        variants=(
+            VariantSpec("wayland", ("-Dbackends=wayland",)),
+            VariantSpec("x11", ("-Dbackends=x11",)),
+        ),
+    )
+
+    # Scalar (default): overrides base_args and skips __all_on__ because both set -Dbackends.
+    scalar_plan = build_zig_invocations(cfg)
+    assert [inv.name for inv in scalar_plan] == ["default", "wayland", "x11"]
+    assert scalar_plan[1].args == ("-Dbackends=wayland",)
+
+    # List option: keeps base_args and combines both variants in __all_on__.
+    list_plan = build_zig_invocations(cfg, list_option_keys=frozenset({"backends"}))
+    assert [inv.name for inv in list_plan] == ["default", "wayland", "x11", "__all_on__"]
+    assert list_plan[1].args == ("-Dbackends=headless", "-Dbackends=wayland")
+    assert list_plan[3].args == ("-Dbackends=headless", "-Dbackends=wayland", "-Dbackends=x11")

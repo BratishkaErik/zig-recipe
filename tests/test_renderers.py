@@ -6,6 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from factories import make_inspection, make_package
+from helpers import assert_ebuild_block, extract_ebuild_var
 
 from zig_recipe.config import GentooOutputConfig, PassConfig, VariantSpec
 from zig_recipe.errors import ConfigError
@@ -20,66 +22,65 @@ from zig_recipe.gentoo.renderer import (
 )
 from zig_recipe.jinja import render_template
 from zig_recipe.model import PassInfo, PassResult, RecipeModel, UsageKind
-from zig_recipe.zig.deps import ResolvedDependencies, ResolvedPackage
+from zig_recipe.planner import PassKind
+from zig_recipe.zig.deps import ResolvedDependencies
 from zig_recipe.zig.inspector import (
-    BuildInspection,
     LibraryUser,
     LibraryUserKind,
     SystemIntegration,
     SystemLibrary,
     TopLevelStep,
-    UsedPackage,
     UserOption,
     ZigVersion,
 )
 
 
 def _make_sample_model() -> RecipeModel:
-    used_pkg = ResolvedPackage(
-        hash="known_folders-0.0.0-1111",
-        name="known_folders",
-        url="https://github.com/ziglibs/known-folders/archive/abc.tar.gz",
-        kind="tarball",
-        origin="converted_git",
-        extension=".tar.gz",
-    )
-    cond_pkg = ResolvedPackage(
-        hash="test_helper-0.1.0-4444",
-        name="test_helper",
-        url="https://github.com/example/test-helper/archive/444.tar.gz",
-        kind="tarball",
-        origin="native_tarball",
-        extension=".tar.gz",
-    )
-    lazy_pkg = ResolvedPackage(
-        hash="wayland-0.2.0-2222",
-        name="wayland",
-        url="https://codeberg.org/ifreund/zig-wayland/archive/def.tar.gz",
-        kind="tarball",
-        origin="converted_git",
-        extension=".tar.gz",
-    )
-    git_pkg = ResolvedPackage(
-        hash="custom_git-0.1.0-3333",
-        name="custom_git",
-        url="git+https://selfhosted.test/custom#999",
-        kind="git_commit",
-        origin="git_commit",
-        extension=".tar.gz",
-    )
     deps = ResolvedDependencies(
-        packages=(used_pkg, cond_pkg, lazy_pkg, git_pkg),
+        packages=(
+            make_package(
+                "known_folders",
+                "known_folders-0.0.0-1111",
+                url="https://github.com/ziglibs/known-folders/archive/abc.tar.gz",
+                origin="converted_git",
+            ),
+            make_package(
+                "test_helper",
+                "test_helper-0.1.0-4444",
+                url="https://github.com/example/test-helper/archive/444.tar.gz",
+            ),
+            make_package(
+                "wayland",
+                "wayland-0.2.0-2222",
+                url="https://codeberg.org/ifreund/zig-wayland/archive/def.tar.gz",
+                origin="converted_git",
+            ),
+            make_package(
+                "custom_git",
+                "custom_git-0.1.0-3333",
+                url="git+https://selfhosted.test/custom#999",
+                kind="git_commit",
+                origin="git_commit",
+            ),
+        ),
         tarball_tarball=Path("/tmp/demo-app-1.0.0-git_dependencies.tar.gz"),
     )
-    default_insp = BuildInspection(
-        user_options=(
-            UserOption("backend", "Windowing backend", "enum", ("wayland", "x11")),
-            UserOption("foo", "Enable foo", "bool", None),
-        ),
-        system_integrations=(
-            SystemIntegration("zlib", True),
-            SystemIntegration("rarelib", False),
-        ),
+    user_options = (
+        UserOption("backend", "Windowing backend", "enum", ("wayland", "x11")),
+        UserOption("foo", "Enable foo", "bool", None),
+    )
+    integrations = (
+        SystemIntegration("zlib", True),
+        SystemIntegration("rarelib", False),
+    )
+    steps = (
+        TopLevelStep("install", "Copy build artifacts", True),
+        TopLevelStep("test", "Run tests", False),
+    )
+    default_insp = make_inspection(
+        "known_folders-0.0.0-1111",
+        user_options=user_options,
+        system_integrations=integrations,
         system_libraries=(
             SystemLibrary(
                 "wayland-client",
@@ -87,17 +88,15 @@ def _make_sample_model() -> RecipeModel:
                 "yes",
             ),
         ),
-        top_level_steps=(
-            TopLevelStep("install", "Copy build artifacts", True),
-            TopLevelStep("test", "Run tests", False),
-        ),
-        used_packages=(UsedPackage("known_folders-0.0.0-1111", "", ""),),
+        top_level_steps=steps,
         find_programs=(("wayland-scanner",),),
         has_c_sources=True,
     )
-    test_insp = BuildInspection(
-        user_options=default_insp.user_options,
-        system_integrations=default_insp.system_integrations,
+    test_insp = make_inspection(
+        "known_folders-0.0.0-1111",
+        "test_helper-0.1.0-4444",
+        user_options=user_options,
+        system_integrations=integrations,
         system_libraries=(
             SystemLibrary(
                 "check",
@@ -105,11 +104,7 @@ def _make_sample_model() -> RecipeModel:
                 "yes",
             ),
         ),
-        top_level_steps=default_insp.top_level_steps,
-        used_packages=(
-            UsedPackage("known_folders-0.0.0-1111", "", ""),
-            UsedPackage("test_helper-0.1.0-4444", "", ""),
-        ),
+        top_level_steps=steps,
         find_programs=(("scdoc",),),
         has_c_sources=False,
     )
@@ -120,8 +115,8 @@ def _make_sample_model() -> RecipeModel:
         zig_version=ZigVersion.parse("0.17.1"),
         dependencies=deps,
         pass_results=(
-            PassResult(PassInfo("default", (), ("install",)), default_insp),
-            PassResult(PassInfo("test", (), ("test",)), test_insp),
+            PassResult(PassInfo("default", (), ("install",), kind=PassKind.DEFAULT), default_insp),
+            PassResult(PassInfo("test", (), ("test",), kind=PassKind.TEST), test_insp),
         ),
     )
 
@@ -245,25 +240,40 @@ def test_gentoo_iuse_and_smart_src_configure() -> None:
     )
 
     out = render_gentoo_ebuild(model, comments=CommentStyle.COMPACT, year=2026)
-    assert 'HOMEPAGE="\n\thttps://example.org/demo\n\thttps://codeberg.org/example/demo\n"' in out
-    assert out.index("inherit zig") < out.index('DESCRIPTION="')
-    assert 'LICENSE="GPL-3"' in out
-    assert 'KEYWORDS="~amd64 ~arm64"' in out
-    assert "\thttps://example.org/demo/v${PV}.tar.gz\n" in out
-    assert "# TODO: add project source URL" not in out
-    assert 'IUSE="X extra foo test"' in out
-    assert 'RESTRICT="!test? ( test )"' in out
-    assert "\t\t-Dpie=true\n" in out
-    assert "\t\t-Dbackend=$(usex X x11 wayland)\n" in out
-    assert "\t\t$(usev foo -Dfoo=true)\n" in out
-    expected_if = (
-        "if use extra; then\n"
-        "\t\tmy_zbs_args+=( -Da=1 -Db=2 )\n"
-        "\telse\n"
-        "\t\tmy_zbs_args+=( -Da=0 )\n"
-        "\tfi"
+    assert_ebuild_block(
+        out,
+        """
+        HOMEPAGE="
+            https://example.org/demo
+            https://codeberg.org/example/demo
+        "
+        """,
     )
-    assert expected_if in out
+    assert out.index("inherit zig") < out.index('DESCRIPTION="')
+    assert extract_ebuild_var(out, "LICENSE") == "GPL-3"
+    assert extract_ebuild_var(out, "KEYWORDS") == "~amd64 ~arm64"
+    assert "https://example.org/demo/v${PV}.tar.gz" in (extract_ebuild_var(out, "SRC_URI") or "")
+    assert "# TODO: add project source URL" not in out
+    assert extract_ebuild_var(out, "IUSE") == "X extra foo test"
+    assert extract_ebuild_var(out, "RESTRICT") == "!test? ( test )"
+    assert_ebuild_block(
+        out,
+        """
+        -Dpie=true
+        -Dbackend=$(usex X x11 wayland)
+        $(usev foo -Dfoo=true)
+        """,
+    )
+    assert_ebuild_block(
+        out,
+        """
+        if use extra; then
+            my_zbs_args+=( -Da=1 -Db=2 )
+        else
+            my_zbs_args+=( -Da=0 )
+        fi
+        """,
+    )
     # Already-configured options are not duplicated as commented placeholders.
     assert "# -Dbackend=" not in out
     assert "# -Dfoo=" not in out
@@ -282,13 +292,19 @@ def test_gentoo_experimental_zbs_packages_and_fno_sys() -> None:
     )
     assert "declare -g -r -A ZBS_PACKAGES=(" in out
     assert "declare -g -r -A ZBS_DEPENDENCIES=(" not in out
-    assert "\t[known_folders]=" in out
-    assert "\t[test_helper]=" in out
-    assert "\t# [wayland]=" in out
-    assert "declare -g -r -a ZBS_BUNDLED_PACKAGES=(" in out
-    assert "\tcustom_git-0.1.0-3333.tar.gz\n" in out
-    assert "\t${ZBS_PACKAGES[known_folders]}\n" in out
-    assert "\ttest? ( ${ZBS_PACKAGES[test_helper]} )\n" in out
+    assert "[known_folders]=" in out
+    assert "[test_helper]=" in out
+    assert "# [wayland]=" in out
+    assert_ebuild_block(
+        out,
+        """
+        declare -g -r -a ZBS_BUNDLED_PACKAGES=(
+            custom_git-0.1.0-3333.tar.gz
+        )
+        """,
+    )
+    assert_ebuild_block(out, "${ZBS_PACKAGES[known_folders]}")
+    assert_ebuild_block(out, "test? ( ${ZBS_PACKAGES[test_helper]} )")
     # -fno-sys=rarelib suppresses auto-emitted -fsys=rarelib.
     assert "-fno-sys=rarelib" in out
     assert "-fsys=rarelib" not in out
@@ -296,3 +312,59 @@ def test_gentoo_experimental_zbs_packages_and_fno_sys() -> None:
     deps_out = render_gentoo_deps_only(model, use_zbs_packages=True)
     assert deps_out.startswith("declare -g -r -A ZBS_PACKAGES=(\n")
     assert "declare -g -r -a ZBS_BUNDLED_PACKAGES=(" in deps_out
+
+
+def test_gentoo_mutually_exclusive_scalar_vs_additive_list_options() -> None:
+    base = _make_sample_model()
+
+    # Scalar enum: two variants sharing -Dbackend become an if/elif/else + REQUIRED_USE.
+    scalar_model = replace(
+        base,
+        pass_config=PassConfig(
+            base_args=("-Dbackend=headless",),
+            variants=(
+                VariantSpec("wayland", ("-Dbackend=wayland",)),
+                VariantSpec("x11", ("-Dbackend=x11",)),
+            ),
+        ),
+    )
+    scalar_out = render_gentoo_ebuild(scalar_model, comments=CommentStyle.COMPACT, year=2026)
+    assert extract_ebuild_var(scalar_out, "REQUIRED_USE") == "?? ( wayland x11 )"
+    assert "$(usex wayland" not in scalar_out
+    assert_ebuild_block(
+        scalar_out,
+        """
+        if use wayland; then
+            my_zbs_args+=( -Dbackend=wayland )
+        elif use x11; then
+            my_zbs_args+=( -Dbackend=x11 )
+        else
+            my_zbs_args+=( -Dbackend=headless )
+        fi
+        """,
+    )
+
+    # List option (enum_list): base_args stays and each variant appends via $(usev ...).
+    list_model = replace(
+        base,
+        user_options=(
+            UserOption("backends", "Enabled backends", "enum_list", ("headless", "wayland", "x11")),
+        ),
+        pass_config=PassConfig(
+            base_args=("-Dbackends=headless",),
+            variants=(
+                VariantSpec("wayland", ("-Dbackends=wayland",)),
+                VariantSpec("x11", ("-Dbackends=x11",)),
+            ),
+        ),
+    )
+    list_out = render_gentoo_ebuild(list_model, comments=CommentStyle.COMPACT, year=2026)
+    assert extract_ebuild_var(list_out, "REQUIRED_USE") is None
+    assert_ebuild_block(
+        list_out,
+        """
+        -Dbackends=headless
+        $(usev wayland -Dbackends=wayland)
+        $(usev x11 -Dbackends=x11)
+        """,
+    )

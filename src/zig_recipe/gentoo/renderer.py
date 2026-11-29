@@ -19,6 +19,7 @@ from zig_recipe.gentoo.packages import (
     render_gentoo_deps_only,
     resolve_unused_deps_mode,
 )
+from zig_recipe.gentoo.targets import format_gentoo_condition_hint
 from zig_recipe.jinja import make_jinja_env
 from zig_recipe.model import RecipeModel
 from zig_recipe.zig.inspector import LibraryUser, UserOption, ZigVersion
@@ -33,21 +34,6 @@ __all__ = [
     "render_gentoo_ebuild",
     "resolve_unused_deps_mode",
 ]
-
-_GENTOO_OPTION_LABELS: dict[str, str] = {
-    "enum_list": "list of enums",
-    "list": "list of strings",
-    "build_id": "build ID",
-    "lazy_path": "LazyPath",
-    "lazy_path_list": "list of LazyPath",
-}
-
-
-def _format_option_type(opt: UserOption) -> str:
-    label = _GENTOO_OPTION_LABELS.get(opt.type_id, opt.type_id)
-    if opt.values:
-        return f"{label}: {' | '.join(opt.values)}"
-    return label
 
 
 def _format_library_users(users: tuple[LibraryUser, ...]) -> str:
@@ -77,52 +63,112 @@ def _parse_d_option(arg: str) -> tuple[str, str | None] | None:
 
 
 @dataclass(frozen=True, slots=True)
+class VariantBranch:
+    """One `use <flag>` branch inside a `src_configure` conditional."""
+
+    flag: str
+    args: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class VariantIfBlock:
+    """An `if use ...; then ... [elif ...] [else ...] fi` block in `src_configure`."""
+
+    branches: tuple[VariantBranch, ...]
+    else_args: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class _GentooConfigurePlan:
     iuse: tuple[str, ...]
+    required_use: tuple[str, ...]
     restrict_test: bool
     base_zbs_args: tuple[str, ...]
     variant_zbs_args: tuple[str, ...]
-    variant_if_blocks: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...]
+    variant_if_blocks: tuple[VariantIfBlock, ...]
     remaining_options: tuple[UserOption, ...]
 
 
 def _build_gentoo_configure(model: RecipeModel) -> _GentooConfigurePlan:
     integration_names = {si.name for si in model.system_integrations}
+    list_option_keys = frozenset(opt.name for opt in model.user_options if opt.is_list)
     configured_options: set[str] = set()
 
-    variant_d_keys: set[str] = set()
-    for variant in model.pass_config.variants:
-        for arg in (*variant.on_args, *variant.off_args):
+    valid_variants = [v for v in model.pass_config.variants if VALID_USE_FLAG_RE.match(v.name)]
+
+    # Track which variants touch each scalar -D<key> (list options are additive, not conflicting).
+    scalar_on_variants: dict[str, list[str]] = {}
+    all_scalar_variant_keys: set[str] = set()
+    for variant in valid_variants:
+        on_scalar_keys: set[str] = set()
+        for arg in variant.on_args:
             parsed = _parse_d_option(arg)
-            if parsed is not None:
-                variant_d_keys.add(parsed[0])
+            if parsed is not None and parsed[0] not in list_option_keys:
+                all_scalar_variant_keys.add(parsed[0])
+                on_scalar_keys.add(parsed[0])
+        for arg in variant.off_args:
+            parsed = _parse_d_option(arg)
+            if parsed is not None and parsed[0] not in list_option_keys:
+                all_scalar_variant_keys.add(parsed[0])
+        for key in sorted(on_scalar_keys):
+            scalar_on_variants.setdefault(key, []).append(variant.name)
 
     base_zbs_args: list[str] = []
     overridden_base_d: dict[str, str] = {}
+    overridden_base_arg: dict[str, str] = {}
     for arg in model.pass_config.base_args:
         if arg.startswith("-fsys=") and arg[6:] in integration_names:
             continue
         parsed = _parse_d_option(arg)
         if parsed is not None:
-            if parsed[0] in variant_d_keys:
-                if parsed[1] is not None:
-                    overridden_base_d[parsed[0]] = parsed[1]
+            key, val = parsed
+            if key in all_scalar_variant_keys:
+                if val is not None:
+                    overridden_base_d[key] = val
+                overridden_base_arg[key] = arg
                 continue
-            configured_options.add(parsed[0])
+            configured_options.add(key)
         base_zbs_args.append(arg)
 
     iuse_list: list[str] = []
+    required_use: list[str] = []
     variant_zbs_args: list[str] = []
-    variant_if_blocks: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = []
+    variant_if_blocks: list[VariantIfBlock] = []
+    handled_variants: set[str] = set()
+    variants_by_name = {v.name: v for v in valid_variants}
 
-    for variant in model.pass_config.variants:
-        if not VALID_USE_FLAG_RE.match(variant.name):
-            continue
+    for variant in valid_variants:
         iuse_list.append(variant.name)
         for arg in (*variant.on_args, *variant.off_args):
             parsed = _parse_d_option(arg)
             if parsed is not None:
                 configured_options.add(parsed[0])
+
+    # Group mutually exclusive variants that set the same scalar -D<key> into if/elif/else.
+    for key, names in scalar_on_variants.items():
+        if len(names) < 2:
+            continue
+        group = [variants_by_name[n] for n in names if n not in handled_variants]
+        if len(group) < 2:
+            continue
+        for v in group:
+            handled_variants.add(v.name)
+        required_use.append(f"?? ( {' '.join(v.name for v in group)} )")
+        if key in overridden_base_arg:
+            else_args: tuple[str, ...] = (overridden_base_arg[key],)
+        else:
+            unique_offs = {v.off_args for v in group if v.off_args}
+            else_args = next(iter(unique_offs)) if len(unique_offs) == 1 else ()
+        variant_if_blocks.append(
+            VariantIfBlock(
+                branches=tuple(VariantBranch(flag=v.name, args=v.on_args) for v in group),
+                else_args=else_args,
+            )
+        )
+
+    for variant in valid_variants:
+        if variant.name in handled_variants:
+            continue
 
         if len(variant.on_args) == 1 and len(variant.off_args) == 1:
             on_opt = _parse_d_option(variant.on_args[0])
@@ -131,6 +177,7 @@ def _build_gentoo_configure(model: RecipeModel) -> _GentooConfigurePlan:
                 on_opt is not None
                 and off_opt is not None
                 and on_opt[0] == off_opt[0]
+                and on_opt[0] not in list_option_keys
                 and on_opt[1] is not None
                 and off_opt[1] is not None
             ):
@@ -140,7 +187,12 @@ def _build_gentoo_configure(model: RecipeModel) -> _GentooConfigurePlan:
                 continue
         if len(variant.on_args) == 1 and not variant.off_args:
             on_opt = _parse_d_option(variant.on_args[0])
-            if on_opt is not None and on_opt[1] is not None and on_opt[0] in overridden_base_d:
+            if (
+                on_opt is not None
+                and on_opt[0] not in list_option_keys
+                and on_opt[1] is not None
+                and on_opt[0] in overridden_base_d
+            ):
                 off_val = overridden_base_d[on_opt[0]]
                 variant_zbs_args.append(
                     f"-D{on_opt[0]}=$(usex {variant.name} {on_opt[1]} {off_val})"
@@ -149,7 +201,12 @@ def _build_gentoo_configure(model: RecipeModel) -> _GentooConfigurePlan:
             variant_zbs_args.append(f"$(usev {variant.name} {variant.on_args[0]})")
             continue
 
-        variant_if_blocks.append((variant.name, variant.on_args, variant.off_args))
+        variant_if_blocks.append(
+            VariantIfBlock(
+                branches=(VariantBranch(flag=variant.name, args=variant.on_args),),
+                else_args=variant.off_args,
+            )
+        )
 
     has_test_only_items = (
         any("test" in p.used_in for p in model.conditional_tarballs)
@@ -167,6 +224,7 @@ def _build_gentoo_configure(model: RecipeModel) -> _GentooConfigurePlan:
     )
     return _GentooConfigurePlan(
         iuse=iuse,
+        required_use=tuple(required_use),
         restrict_test=restrict_test,
         base_zbs_args=tuple(base_zbs_args),
         variant_zbs_args=tuple(variant_zbs_args),
@@ -210,7 +268,7 @@ def build_gentoo_context(
         if not si.enabled and si.name not in explicitly_disabled_sys
     )
     cfg_plan = _build_gentoo_configure(model)
-    pkg_plan = build_zbs_package_plan(model, unused_deps=effective_unused)
+    pkg_plan = build_zbs_package_plan(model, unused_deps=effective_unused, comments=comments)
 
     always_tarballs = model.always_tarballs
     conditional_tarballs = model.conditional_tarballs
@@ -259,6 +317,7 @@ def build_gentoo_context(
         "zig_slot": gentoo_zig_slot(model.zig_version),
         "needs_llvm": model.has_c_sources,
         "iuse": cfg_plan.iuse,
+        "required_use": cfg_plan.required_use,
         "restrict_test": cfg_plan.restrict_test,
         "base_zbs_args": cfg_plan.base_zbs_args,
         "variant_zbs_args": cfg_plan.variant_zbs_args,
@@ -274,6 +333,7 @@ def build_gentoo_context(
         "conditional_pkg_entries": pkg_plan.conditional_entries,
         "unused_pkg_entries": pkg_plan.unused_entries,
         "conditional_src_uri_groups": pkg_plan.conditional_src_uri_groups,
+        "conditional_src_uri_lines": pkg_plan.conditional_src_uri_lines,
         "has_zbs_packages": pkg_plan.has_packages,
         "has_active_tarballs": has_active_tarballs,
         "has_zbs_entries": has_zbs_entries,
@@ -316,9 +376,14 @@ def render_gentoo_ebuild(
 
     env = make_jinja_env()
     env.filters["wrap_lines"] = lambda text, width=70: wrap(str(text), width=width)
-    env.filters["option_type"] = _format_option_type
+    env.filters["option_type"] = lambda opt: opt.formatted_type
     env.filters["library_users"] = _format_library_users
     env.filters["use_condition"] = format_use_condition
+    env.filters["item_condition"] = lambda item: format_gentoo_condition_hint(
+        item.used_in,
+        getattr(item, "target_conditions", ()),
+        getattr(item, "feature_conditions", ()),
+    )
     template = env.from_string(template_text)
     context = build_gentoo_context(
         model,

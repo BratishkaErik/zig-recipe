@@ -17,7 +17,7 @@ declare -g -r -A ZBS_DEPENDENCIES=(
 {%- endif %}
 	# Conditional dependencies:
 {%- for dep in conditional_tarballs %}
-	[{{ dep.filename }}]='{{ dep.url }}' # {{ dep.used_in | use_condition }}
+	[{{ dep.filename }}]='{{ dep.url }}' # {{ dep | item_condition }}
 {%- endfor %}
 {%- endif %}
 {%- if unused_tarballs and unused_deps != 'drop' %}
@@ -122,16 +122,8 @@ SRC_URI="
 	${ZBS_PACKAGES[{{ entry.alias }}]}
 {%- endfor %}
 {%- endif %}
-{%- for flag, aliases in conditional_src_uri_groups %}
-{%- if aliases | length == 1 %}
-	{{ flag }}? ( ${ZBS_PACKAGES[{{ aliases[0] }}]} )
-{%- else %}
-	{{ flag }}? (
-{%- for alias in aliases %}
-		${ZBS_PACKAGES[{{ alias }}]}
-{%- endfor %}
-	)
-{%- endif %}
+{%- for line in conditional_src_uri_lines %}
+{{ line }}
 {%- endfor %}
 {%- else %}
 {%- if has_active_tarballs %}
@@ -150,6 +142,9 @@ KEYWORDS="{{ keywords }}"
 {%- if iuse %}
 IUSE="{{ iuse | join(' ') }}"
 {%- endif %}
+{%- if required_use %}
+REQUIRED_USE="{{ required_use | join(' ') }}"
+{%- endif %}
 {%- if restrict_test %}
 RESTRICT="!test? ( test )"
 {%- endif %}
@@ -161,7 +156,7 @@ RESTRICT="!test? ( test )"
 # * {{ lib.name }}{% if lib.pkg_config_hint %} ({{ lib.pkg_config_hint }}){% endif %}, used by: {{ lib.used_by | library_users }}.
 {%- endfor %}
 {%- for lib in conditional_libraries %}
-# * {{ lib.name }} ({{ lib.used_in | use_condition }}{% if lib.pkg_config_hint %}, {{ lib.pkg_config_hint }}{% endif %}), used by: {{ lib.used_by | library_users }}.
+# * {{ lib.name }} ({{ lib | item_condition }}{% if lib.pkg_config_hint %}, {{ lib.pkg_config_hint }}{% endif %}), used by: {{ lib.used_by | library_users }}.
 {%- endfor %}
 {%- endif %}
 {%- if find_programs %}
@@ -173,7 +168,7 @@ RESTRICT="!test? ( test )"
 # * {{ prog.names | join(' | ') }}
 {%- endfor %}
 {%- for prog in conditional_programs %}
-# * {{ prog.names | join(' | ') }} ({{ prog.used_in | use_condition }})
+# * {{ prog.names | join(' | ') }} ({{ prog | item_condition }})
 {%- endfor %}
 {%- endif %}
 {%- endif %}
@@ -222,13 +217,15 @@ src_configure() {
 		{%- endfor %}
 	{%- endif %}
 	)
-{%- for flag_name, on_args, off_args in variant_if_blocks %}
+{%- for block in variant_if_blocks %}
 
-	if use {{ flag_name }}; then
-		my_zbs_args+=( {{ on_args | join(' ') }} )
-	{%- if off_args %}
+	{%- for branch in block.branches %}
+	{% if loop.first %}if{% else %}elif{% endif %} use {{ branch.flag }}; then
+		my_zbs_args+=( {{ branch.args | join(' ') }} )
+	{%- endfor %}
+	{%- if block.else_args %}
 	else
-		my_zbs_args+=( {{ off_args | join(' ') }} )
+		my_zbs_args+=( {{ block.else_args | join(' ') }} )
 	{%- endif %}
 	fi
 {%- endfor %}

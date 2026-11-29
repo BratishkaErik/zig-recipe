@@ -63,6 +63,17 @@ class ZigVersion:
         return f"{self.semver.major}.{self.semver.minor}"
 
 
+LIST_OPTION_TYPES = frozenset({"list", "enum_list", "lazy_path_list"})
+
+_OPTION_TYPE_LABELS: dict[str, str] = {
+    "enum_list": "list of enums",
+    "list": "list of strings",
+    "build_id": "build ID",
+    "lazy_path": "LazyPath",
+    "lazy_path_list": "list of LazyPath",
+}
+
+
 @dataclass(frozen=True, slots=True)
 class UserOption:
     """A build.zig option declared via b.option(...)."""
@@ -71,6 +82,19 @@ class UserOption:
     description: str
     type_id: str
     values: tuple[str, ...] | None = None
+
+    @property
+    def is_list(self) -> bool:
+        """True if repeating `-D<name>=...` appends to a list instead of conflicting."""
+        return self.type_id in LIST_OPTION_TYPES
+
+    @property
+    def formatted_type(self) -> str:
+        """Human-readable type label, including enum choices when present."""
+        label = _OPTION_TYPE_LABELS.get(self.type_id, self.type_id)
+        if self.values:
+            return f"{label}: {' | '.join(self.values)}"
+        return label
 
 
 @dataclass(frozen=True, slots=True)

@@ -90,6 +90,7 @@ and translates each variant according to its shape:
 | Single `-D<opt>` toggle (`{ on, off }`) | `-D<opt>=$(usex <flag> <on> <off>)` |
 | Single additive argument (`["-D<opt>=true"]`) | `$(usev <flag> -D<opt>=true)` |
 | Multiple arguments or custom combinations | `if use <flag>; then ... else ... fi` |
+| Several variants setting the same scalar `-D<opt>` | `REQUIRED_USE="?? ( ... )"` and `if / elif / else / fi` |
 
 For example:
 
@@ -127,9 +128,15 @@ you have not configured yet under `# Other project build options:`.
 
 ### Conditional hints
 
-System libraries, packages, and build-time tools that appear only in `test` or
-in a named variant are annotated with Gentoo USE hints, such as
-`check (test?)` or `wayland-client (wayland?)`.
+System libraries, packages, and build-time tools that appear only in `test`,
+in a named variant (or a combination of variants), or only when a variant is
+disabled (`!flag?`) are annotated with Gentoo USE hints, such as
+`check (test?)`, `wayland-client (wayland?)`, or `bundled-foo (!system-foo?)`.
+
+When your project config also lists `[build].targets`, any target-specific
+condition is mapped to the matching Gentoo architecture or `USE_EXPAND` flag
+(`amd64?`, `arm64?`, `elibc_musl?`, `kernel_Darwin?`, etc.) without adding
+those platform flags to `IUSE`.
 
 ## Walkthrough (`river 0.5.2`)
 

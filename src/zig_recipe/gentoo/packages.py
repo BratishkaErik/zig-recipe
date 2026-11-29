@@ -7,6 +7,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from zig_recipe.errors import ConfigError
+from zig_recipe.gentoo.targets import (
+    format_gentoo_condition_hint,
+    target_condition_to_gentoo_flags,
+)
 from zig_recipe.model import AggregatedPackage, RecipeModel
 
 VALID_USE_FLAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_@-]*$")
@@ -69,7 +73,31 @@ class ZbsPackagePlan:
     conditional_entries: tuple[ZbsPackageEntry, ...]
     unused_entries: tuple[ZbsPackageEntry, ...]
     conditional_src_uri_groups: tuple[tuple[str, tuple[str, ...]], ...]
+    conditional_src_uri_lines: tuple[str, ...]
     has_packages: bool
+
+
+def _format_nested_src_uri_block(
+    flag_chain: tuple[str, ...],
+    aliases: tuple[str, ...],
+    *,
+    indent: int = 1,
+) -> list[str]:
+    """Render a flat or nested Gentoo `SRC_URI` conditional block (`a? ( b? ( ... ) )`)."""
+    pad = "\t" * indent
+    if len(flag_chain) == 1:
+        flag = flag_chain[0]
+        if len(aliases) == 1:
+            return [f"{pad}{flag}? ( ${{ZBS_PACKAGES[{aliases[0]}]}} )"]
+        lines = [f"{pad}{flag}? ("]
+        for alias in aliases:
+            lines.append(f"{pad}\t${{ZBS_PACKAGES[{alias}]}}")
+        lines.append(f"{pad})")
+        return lines
+
+    head, rest = flag_chain[0], flag_chain[1:]
+    inner = _format_nested_src_uri_block(rest, aliases, indent=indent + 1)
+    return [f"{pad}{head}? (", *inner, f"{pad})"]
 
 
 def _sanitize_alias(raw: str) -> str:
@@ -119,6 +147,7 @@ def build_zbs_package_plan(
     model: RecipeModel,
     *,
     unused_deps: UnusedDepsMode,
+    comments: CommentStyle = CommentStyle.FULL,
 ) -> ZbsPackagePlan:
     """Build deterministic aliases, formatted lines, and conditional `SRC_URI` groups."""
     used_aliases: set[str] = set()
@@ -169,13 +198,46 @@ def build_zbs_package_plan(
     )
 
     by_flag: dict[str, list[str]] = {}
+    by_chain: dict[tuple[str, ...], list[str]] = {}
+    interaction_aliases: list[str] = []
+
+    def _is_valid_flag_token(token: str) -> bool:
+        bare = token[1:] if token.startswith("!") else token
+        return bool(VALID_USE_FLAG_RE.match(bare))
+
     for entry in conditional_entries:
-        for flag in entry.package.used_in:
-            if VALID_USE_FLAG_RE.match(flag):
-                by_flag.setdefault(flag, []).append(entry.alias)
+        for tcond in entry.package.target_conditions:
+            flags = target_condition_to_gentoo_flags(tcond)
+            if flags:
+                by_chain.setdefault(flags, []).append(entry.alias)
+                if len(flags) == 1:
+                    by_flag.setdefault(flags[0], []).append(entry.alias)
+        if entry.package.feature_conditions:
+            for conj in entry.package.feature_conditions:
+                if conj and all(_is_valid_flag_token(tok) for tok in conj):
+                    by_chain.setdefault(conj, []).append(entry.alias)
+                    if len(conj) == 1:
+                        by_flag.setdefault(conj[0], []).append(entry.alias)
+        else:
+            for flag in entry.package.used_in:
+                if flag == "all_variants":
+                    interaction_aliases.append(entry.alias)
+                elif _is_valid_flag_token(flag):
+                    by_flag.setdefault(flag, []).append(entry.alias)
+                    by_chain.setdefault((flag,), []).append(entry.alias)
+
     conditional_src_uri_groups = tuple(
-        (flag, tuple(aliases)) for flag, aliases in sorted(by_flag.items())
+        (flag, tuple(dict.fromkeys(aliases))) for flag, aliases in sorted(by_flag.items())
     )
+    src_uri_lines: list[str] = []
+    for chain, aliases in sorted(by_chain.items()):
+        src_uri_lines.extend(_format_nested_src_uri_block(chain, tuple(dict.fromkeys(aliases))))
+    for alias in dict.fromkeys(interaction_aliases):
+        if comments is not CommentStyle.NONE:
+            src_uri_lines.append(
+                "\t# TODO: required only when multiple USE flags are enabled together:"
+            )
+        src_uri_lines.append(f"\t${{ZBS_PACKAGES[{alias}]}}")
 
     has_packages = bool(always_entries or conditional_entries or unused_entries)
     return ZbsPackagePlan(
@@ -183,6 +245,7 @@ def build_zbs_package_plan(
         conditional_entries=conditional_entries,
         unused_entries=unused_entries,
         conditional_src_uri_groups=conditional_src_uri_groups,
+        conditional_src_uri_lines=tuple(src_uri_lines),
         has_packages=has_packages,
     )
 
@@ -275,9 +338,10 @@ def _render_zbs_dependencies_only(
             lines.append("\t# Conditional dependencies:")
         for dep in conditional:
             if comments is not CommentStyle.NONE:
-                lines.append(
-                    f"\t[{dep.filename}]='{dep.url}' # {format_use_condition(dep.used_in)}"
+                hint = format_gentoo_condition_hint(
+                    dep.used_in, dep.target_conditions, dep.feature_conditions
                 )
+                lines.append(f"\t[{dep.filename}]='{dep.url}' # {hint}")
             else:
                 lines.append(f"\t[{dep.filename}]='{dep.url}'")
 

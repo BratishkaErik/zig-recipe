@@ -234,9 +234,12 @@ only for `man`.
 
 ### Customizing the `test` pass
 
-By default, `test` reuses the `default` build configuration without running
-`zig build` a second time. If a project needs an extra flag just to enable or
-build its test suite, you can define a `test` entry under `[build.variants]`:
+By default (`check_test = true`), `test` reuses the baseline build
+configuration without running `zig build` a second time. Set `check_test =
+false` under `[build]` if you want to skip automatic `test` tracing.
+
+If a project needs an extra flag just to enable or build its test suite, you
+can define a `test` entry under `[build.variants]`:
 
 ```toml
 [build.variants]
@@ -279,10 +282,17 @@ First, `default` combines `base_args` with every variant's `off` arguments, and
 `test` is traced from that same build configuration.
 
 Then each named variant runs with `base_args`, every other variant's `off`
-arguments, and its own `on` arguments. If a variant sets a `-D<option>` that
-also appears in `base_args`, `zig-recipe` replaces the base value for that pass
-rather than passing the option twice (since `zig build` rejects repeating
-non-list `-D` options).
+arguments, and its own `on` arguments. If a variant sets a scalar `-D<option>`
+that also appears in `base_args`, `zig-recipe` replaces the base value for that
+pass rather than passing it twice (for list options, both values are kept).
+
+When two or more variants can be enabled together without clashing on a scalar
+`-D` option, `zig-recipe` also runs one combined pass with all of them on. If a
+dependency or library appears only there, `zig-recipe` narrows down the smallest
+group of variants that require it. Conversely, if an item is needed in the
+baseline but disappears when a variant is enabled (for example, switching a
+bundled library to a system one), it is recorded as a negated condition
+(`!flag`).
 
 > [!TIP]
 > The same TOML file can also hold package metadata and output renderer
@@ -315,6 +325,44 @@ From here, `zig-recipe gentoo` turns these passes and classifications into
 `IUSE`, `src_configure()`, and conditional comments (see
 [Gentoo Ebuilds](gentoo.md)), and `zig-recipe render` exposes the exact same
 data to custom templates (see [Custom Jinja2 Templates](templates.md)).
+
+## Checking multiple targets
+
+Some Zig projects pull in different dependencies depending on the target
+architecture, operating system, or libc (for example, macOS frameworks or a
+`musl`-only fallback library). Because Zig cross-configures `build.zig` without
+needing foreign hardware, you can check several targets in one run by listing
+native Zig target triples under `[build]`:
+
+```toml
+[build]
+targets = [
+    "x86_64-linux-gnu",
+    "aarch64-linux-gnu",
+    "x86_64-linux-musl",
+]
+```
+
+If a target needs different `-D` flags (for example, another OS runtime), write
+it as a table with `target` and `args`:
+
+```toml
+{ target = "aarch64-macos", args = ["-Dapp-runtime=none"] }
+```
+
+When `targets` is configured, `zig-recipe` runs the baseline build (and `test`,
+unless `check_test = false`) once for each target, then runs your feature
+variants on the first target:
+
+- An item needed on **every** configured target is classified as `always`.
+- An item needed on only a subset of targets is classified as `conditional`,
+  and `zig-recipe` simplifies the matched targets along their `(cpu, os, abi)`
+  axes. For example, if a package is needed on both `x86_64-linux-musl` and
+  `aarch64-linux-musl`, the condition collapses to `abi=musl`.
+
+Each output renderer then decides how to express those target conditions (for
+example, Gentoo maps them to `amd64?`, `arm64?`, `elibc_musl?`, or
+`kernel_Darwin?`).
 
 [^1]: Common in rolling binary distributions such as Arch Linux or in Homebrew formulas, where a single package typically ships with standard features enabled.
 [^2]: Common in Debian, Ubuntu, Fedora, and Alpine Linux, where one source build produces separate packages such as `-doc` or plugin subpackages.

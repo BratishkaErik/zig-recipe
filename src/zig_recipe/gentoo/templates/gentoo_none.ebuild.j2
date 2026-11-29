@@ -78,16 +78,8 @@ SRC_URI="
 	${ZBS_PACKAGES[{{ entry.alias }}]}
 {%- endfor %}
 {%- endif %}
-{%- for flag, aliases in conditional_src_uri_groups %}
-{%- if aliases | length == 1 %}
-	{{ flag }}? ( ${ZBS_PACKAGES[{{ aliases[0] }}]} )
-{%- else %}
-	{{ flag }}? (
-{%- for alias in aliases %}
-		${ZBS_PACKAGES[{{ alias }}]}
-{%- endfor %}
-	)
-{%- endif %}
+{%- for line in conditional_src_uri_lines %}
+{{ line }}
 {%- endfor %}
 {%- else %}
 {%- if has_active_tarballs %}
@@ -101,6 +93,9 @@ SLOT="0"
 KEYWORDS="{{ keywords }}"
 {%- if iuse %}
 IUSE="{{ iuse | join(' ') }}"
+{%- endif %}
+{%- if required_use %}
+REQUIRED_USE="{{ required_use | join(' ') }}"
 {%- endif %}
 {%- if restrict_test %}
 RESTRICT="!test? ( test )"
@@ -122,13 +117,15 @@ src_configure() {
 		-fsys={{ si.name }}
 	{%- endfor %}
 	)
-{%- for flag_name, on_args, off_args in variant_if_blocks %}
+{%- for block in variant_if_blocks %}
 
-	if use {{ flag_name }}; then
-		my_zbs_args+=( {{ on_args | join(' ') }} )
-	{%- if off_args %}
+	{%- for branch in block.branches %}
+	{% if loop.first %}if{% else %}elif{% endif %} use {{ branch.flag }}; then
+		my_zbs_args+=( {{ branch.args | join(' ') }} )
+	{%- endfor %}
+	{%- if block.else_args %}
 	else
-		my_zbs_args+=( {{ off_args | join(' ') }} )
+		my_zbs_args+=( {{ block.else_args | join(' ') }} )
 	{%- endif %}
 	fi
 {%- endfor %}
