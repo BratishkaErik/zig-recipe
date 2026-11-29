@@ -1,0 +1,589 @@
+# Russian translations for zig-recipe.
+# Copyright (C) 2026 Eric Joldasov
+# This file is distributed under the same license as the zig-recipe project.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: zig-recipe 0.1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-29 22:49+0500\n"
+"PO-Revision-Date: 2026-11-29 22:48+0500\n"
+"Last-Translator: Eric Joldasov <bratishkaerik@landless-city.net>\n"
+"Language: ru\n"
+"Language-Team: Russian\n"
+"Plural-Forms: nplurals=3; plural=n % 10 == 1 && n % 100 != 11 ? 0 : n % "
+"10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: src/zig_recipe/aggregation.py:157 src/zig_recipe/aggregation.py:240
+#, python-brace-format
+msgid ""
+"{item} is only required when multiple variants are enabled together (not "
+"in baseline or any single-variant pass); verify its USE condition "
+"manually."
+msgstr ""
+"{item} требуется только при одновременном включении нескольких вариантов "
+"(отсутствует в базовом и одиночных проходах); проверьте условие USE "
+"вручную."
+
+#: src/zig_recipe/cli.py:45
+msgid "Generate package manager recipes from Zig projects."
+msgstr "Генератор рецептов пакетных менеджеров для проектов на Zig."
+
+#: src/zig_recipe/cli.py:70
+msgid "Project directory or build.zig (defaults to current directory)."
+msgstr "Каталог проекта или файл build.zig (по умолчанию текущий каталог)."
+
+#: src/zig_recipe/cli.py:76
+msgid "Zig executable to use (default: zig)."
+msgstr "Исполняемый файл Zig (по умолчанию: zig)."
+
+#: src/zig_recipe/cli.py:82
+msgid "TOML configuration file ('-' for stdin)."
+msgstr "Файл конфигурации TOML ('-' для чтения из stdin)."
+
+#: src/zig_recipe/cli.py:90
+msgid "Ignore the user config file (~/.config/zig-recipe/config.toml)."
+msgstr "Игнорировать пользовательский файл конфигурации (~/.config/zig-recipe/config.toml)."
+
+#: src/zig_recipe/cli.py:91 src/zig_recipe/cli.py:109 src/zig_recipe/cli.py:118
+#: src/zig_recipe/cli.py:296 src/zig_recipe/cli.py:307
+msgid "Advanced"
+msgstr "Дополнительно"
+
+#: src/zig_recipe/cli.py:98
+msgid "Download missing dependencies into cache (use --no-fetch to run offline)."
+msgstr "Скачивать отсутствующие зависимости в кеш (--no-fetch для работы офлайн)."
+
+#: src/zig_recipe/cli.py:106
+msgid ""
+"Where to save the bundled git-dependencies archive, if any git URLs "
+"cannot be converted to tarballs."
+msgstr ""
+"Куда сохранить архив git-зависимостей, если URL нельзя преобразовать в "
+"архив."
+
+#: src/zig_recipe/cli.py:117
+msgid "Override zig-recipe cache directory."
+msgstr "Переопределить каталог кеша zig-recipe."
+
+#: src/zig_recipe/cli.py:137
+msgid "Show zig-recipe version and exit."
+msgstr "Показать версию zig-recipe и выйти."
+
+#: src/zig_recipe/cli.py:146
+msgid "Logging verbosity."
+msgstr "Уровень детализации логов."
+
+#: src/zig_recipe/cli.py:234
+msgid "Wrote"
+msgstr "Сохранено в"
+
+#: src/zig_recipe/cli.py:239
+msgid ""
+"Generate a Gentoo ebuild.\n"
+"\n"
+"Any arguments after '--' are forwarded to 'zig build' as base arguments "
+"(e.g. '-- -Dbackend=wayland'). Use '--config' to run additional variant "
+"passes and detect conditional dependencies."
+msgstr ""
+"Сгенерировать ebuild для Gentoo.\n"
+"\n"
+"Аргументы после '--' передаются в 'zig build' как базовые (например, '-- "
+"-Dbackend=wayland'). Используйте '--config' для многопроходного анализа и"
+" поиска условных зависимостей."
+
+#: src/zig_recipe/cli.py:255
+msgid ""
+"Output path ('-' for stdout; defaults to <name>-<version>.ebuild, or "
+"stdout with --deps-only)."
+msgstr ""
+"Путь для вывода ('-' для stdout; по умолчанию <name>-<version>.ebuild, "
+"или stdout с --deps-only)."
+
+#: src/zig_recipe/cli.py:266
+msgid "Comment detail level: full, compact, or none (default: full)."
+msgstr "Уровень комментариев: full, compact или none (по умолчанию: full)."
+
+#: src/zig_recipe/cli.py:276
+msgid ""
+"How to handle unused dependencies in ZBS_DEPENDENCIES (default: comment, "
+"or drop with --comments none)."
+msgstr ""
+"Как обрабатывать неиспользуемые зависимости в ZBS_DEPENDENCIES (по "
+"умолчанию: comment, или drop при --comments none)."
+
+#: src/zig_recipe/cli.py:286
+msgid "Print only the ZBS_DEPENDENCIES array (handy when bumping an ebuild)."
+msgstr ""
+"Вывести только массив ZBS_DEPENDENCIES (удобно при обновлении версии "
+"ebuild)."
+
+#: src/zig_recipe/cli.py:295
+msgid "Custom Jinja2 template overriding the built-in one."
+msgstr "Свой шаблон Jinja2 вместо встроенного."
+
+#: src/zig_recipe/cli.py:304
+msgid ""
+"Emit ZBS_PACKAGES / ZBS_BUNDLED_PACKAGES with conditional SRC_URI "
+"(requires zig.eclass support)."
+msgstr ""
+"Генерировать ZBS_PACKAGES / ZBS_BUNDLED_PACKAGES с условным SRC_URI "
+"(требует поддержки в zig.eclass)."
+
+#: src/zig_recipe/cli.py:374 src/zig_recipe/cli.py:420
+#: src/zig_recipe/cli.py:475
+msgid "Error:"
+msgstr "Ошибка:"
+
+#: src/zig_recipe/cli.py:383
+msgid ""
+"Print build metadata (packages, options, system libraries) as a table or "
+"JSON.\n"
+"\n"
+"Any arguments after '--' are forwarded to 'zig build' as base arguments "
+"(e.g. '-- -Dbackend=wayland'). Use '--config' to run additional variant "
+"passes and detect conditional dependencies."
+msgstr ""
+"Вывести метаданные сборки (пакеты, опции, системные библиотеки) в виде "
+"таблицы или JSON.\n"
+"\n"
+"Аргументы после '--' передаются в 'zig build' как базовые (например, '-- "
+"-Dbackend=wayland'). Используйте '--config' для многопроходного анализа."
+
+#: src/zig_recipe/cli.py:395
+msgid "Output format."
+msgstr "Формат вывода."
+
+#: src/zig_recipe/cli.py:431
+msgid ""
+"Generate a recipe using a custom Jinja2 template.\n"
+"\n"
+"Any arguments after '--' are forwarded to 'zig build' as base arguments "
+"(e.g. '-- -Dbackend=wayland'). Use '--config' to run additional variant "
+"passes and detect conditional dependencies."
+msgstr ""
+"Сгенерировать рецепт по собственному шаблону Jinja2.\n"
+"\n"
+"Аргументы после '--' передаются в 'zig build' как базовые (например, '-- "
+"-Dbackend=wayland'). Используйте '--config' для многопроходного анализа."
+
+#: src/zig_recipe/cli.py:442
+msgid "Path to a Jinja2 template file."
+msgstr "Путь к файлу шаблона Jinja2."
+
+#: src/zig_recipe/cli.py:447
+msgid "Output file path ('-' for stdout)."
+msgstr "Путь выходного файла ('-' для stdout)."
+
+#: src/zig_recipe/config.py:115
+msgid "Variant name cannot be empty."
+msgstr "Имя варианта не может быть пустым."
+
+#: src/zig_recipe/config.py:117
+#, python-brace-format
+msgid "Variant name {name!r} is reserved."
+msgstr "Имя варианта {name!r} зарезервировано."
+
+#: src/zig_recipe/config.py:123
+#, python-brace-format
+msgid "Expected a list of strings for {field!r}."
+msgstr "Ожидался список строк для поля {field!r}."
+
+#: src/zig_recipe/config.py:131
+#, python-brace-format
+msgid "Expected a string for {field!r}."
+msgstr "Ожидалась строка для поля {field!r}."
+
+#: src/zig_recipe/config.py:143
+#, python-brace-format
+msgid "Expected a string or list of strings for {field!r}."
+msgstr "Ожидалась строка или список строк для поля {field!r}."
+
+#: src/zig_recipe/config.py:152 src/zig_recipe/config.py:173
+#: src/zig_recipe/config.py:238 src/zig_recipe/config.py:260
+#: src/zig_recipe/config.py:319 src/zig_recipe/config.py:334
+#, python-brace-format
+msgid "Expected [{section}] table in {source}."
+msgstr "Ожидалась таблица [{section}] в {source}."
+
+#: src/zig_recipe/config.py:157 src/zig_recipe/config.py:178
+#: src/zig_recipe/config.py:243 src/zig_recipe/config.py:324
+#: src/zig_recipe/config.py:342
+#, python-brace-format
+msgid "Unknown key(s) in [{section}] ({source}): {keys}."
+msgstr "Неизвестные ключи в [{section}] ({source}): {keys}."
+
+#: src/zig_recipe/config.py:192
+#, python-brace-format
+msgid "Expected a list for 'build.targets' in {source}."
+msgstr "Ожидался список для 'build.targets' в {source}."
+
+#: src/zig_recipe/config.py:203
+#, python-brace-format
+msgid "Unknown key(s) in build.targets[{idx}] ({source}): {keys}."
+msgstr "Неизвестные ключи в build.targets[{idx}] ({source}): {keys}."
+
+#: src/zig_recipe/config.py:209
+#, python-brace-format
+msgid "build.targets[{idx}] ({source}) must define a string 'target'."
+msgstr "В build.targets[{idx}] ({source}) должна быть указана строка 'target'."
+
+#: src/zig_recipe/config.py:218
+#, python-brace-format
+msgid ""
+"build.targets[{idx}] ({source}) must be a Zig target string or a table "
+"with 'target' and optional 'args'."
+msgstr ""
+"Элемент build.targets[{idx}] ({source}) должен быть строкой целевой "
+"платформы Zig или таблицей с 'target' и необязательным 'args'."
+
+#: src/zig_recipe/config.py:224
+#, python-brace-format
+msgid "Duplicate target {target!r} in build.targets ({source})."
+msgstr "Повторяющаяся целевая платформа {target!r} в build.targets ({source})."
+
+#: src/zig_recipe/config.py:254
+#, python-brace-format
+msgid "Expected a boolean for 'build.check_test' in {source}."
+msgstr "Ожидалось булево значение для 'build.check_test' в {source}."
+
+#: src/zig_recipe/config.py:271
+#, python-brace-format
+msgid "build.variants.{name} must not be empty."
+msgstr "Список build.variants.{name} не может быть пустым."
+
+#: src/zig_recipe/config.py:277
+#, python-brace-format
+msgid "Unknown key(s) in build.variants.{name}: {keys}."
+msgstr "Неизвестные ключи в build.variants.{name}: {keys}."
+
+#: src/zig_recipe/config.py:283
+#, python-brace-format
+msgid "build.variants.{name} table must define 'on'."
+msgstr "В таблице build.variants.{name} должен быть задан ключ 'on'."
+
+#: src/zig_recipe/config.py:288
+#, python-brace-format
+msgid "build.variants.{name}.on must not be empty."
+msgstr "Список build.variants.{name}.on не может быть пустым."
+
+#: src/zig_recipe/config.py:295
+#, python-brace-format
+msgid ""
+"build.variants.{name} must be a list of args or a table with 'on'/'off' "
+"lists."
+msgstr ""
+"build.variants.{name} должен быть списком аргументов или таблицей с "
+"ключами 'on'/'off'."
+
+#: src/zig_recipe/config.py:350
+#, python-brace-format
+msgid "Invalid output.gentoo.comments {value!r}: expected full, compact, or none."
+msgstr ""
+"Некорректное значение output.gentoo.comments {value!r}: ожидается full, "
+"compact или none."
+
+#: src/zig_recipe/config.py:361
+#, python-brace-format
+msgid ""
+"Invalid output.gentoo.unused_deps {value!r}: expected comment, drop, or "
+"keep."
+msgstr ""
+"Некорректное значение output.gentoo.unused_deps {value!r}: ожидается "
+"comment, drop или keep."
+
+#: src/zig_recipe/config.py:375
+msgid "Expected a string or list of strings for 'output.gentoo.keywords'."
+msgstr "Ожидалась строка или список строк для 'output.gentoo.keywords'."
+
+#: src/zig_recipe/config.py:394
+#, python-brace-format
+msgid "Failed to parse config {source}: {exc}"
+msgstr "Не удалось разобрать файл конфигурации {source}: {exc}"
+
+#: src/zig_recipe/config.py:400
+#, python-brace-format
+msgid "Unknown top-level key(s) in {source}: {keys}."
+msgstr "Неизвестные ключи верхнего уровня в {source}: {keys}."
+
+#: src/zig_recipe/config.py:418
+#, python-brace-format
+msgid "Failed to parse user config {source}: {exc}"
+msgstr "Не удалось разобрать пользовательский файл конфигурации {source}: {exc}"
+
+#: src/zig_recipe/config.py:424
+#, python-brace-format
+msgid "Unknown top-level key(s) in user config {source}: {keys}."
+msgstr ""
+"Неизвестные ключи верхнего уровня в пользовательском файле конфигурации "
+"{source}: {keys}."
+
+#: src/zig_recipe/config.py:448
+#, python-brace-format
+msgid "Failed to read user config {path}: {exc}"
+msgstr "Не удалось прочитать пользовательский файл конфигурации {path}: {exc}"
+
+#: src/zig_recipe/config.py:456
+#, python-brace-format
+msgid "Config file not found: {path}"
+msgstr "Файл конфигурации не найден: {path}"
+
+#: src/zig_recipe/config.py:461
+#, python-brace-format
+msgid "Failed to read config file {path}: {exc}"
+msgstr "Не удалось прочитать файл конфигурации {path}: {exc}"
+
+#: src/zig_recipe/pipeline.py:195
+#, python-brace-format
+msgid "Fetching dependencies for {name} {version}"
+msgstr "Загрузка зависимостей для {name} {version}"
+
+#: src/zig_recipe/pipeline.py:202
+msgid "Resolving dependency URLs"
+msgstr "Обработка URL зависимостей"
+
+#: src/zig_recipe/pipeline.py:236
+#, python-brace-format
+msgid "Inspecting {name} ({count} pass)"
+msgid_plural "Inspecting {name} ({count} passes)"
+msgstr[0] "Анализ {name} ({count} проход)"
+msgstr[1] "Анализ {name} ({count} прохода)"
+msgstr[2] "Анализ {name} ({count} проходов)"
+
+#: src/zig_recipe/pipeline.py:251 src/zig_recipe/pipeline.py:308
+#, python-brace-format
+msgid "Inspecting pass '{name}'"
+msgstr "Анализ прохода '{name}'"
+
+#: src/zig_recipe/targets.py:25
+msgid "Target triple cannot be empty."
+msgstr "Целевая платформа не может быть пустой."
+
+#: src/zig_recipe/targets.py:30
+#, python-brace-format
+msgid ""
+"Invalid Zig target triple {raw!r}: expected '<cpu>-<os>' or "
+"'<cpu>-<os>-<abi>'."
+msgstr ""
+"Некорректная целевая платформа Zig {raw!r}: ожидается '<cpu>-<os>' или "
+"'<cpu>-<os>-<abi>'."
+
+#: src/zig_recipe/targets.py:38
+#, python-brace-format
+msgid "Invalid Zig target triple {raw!r}."
+msgstr "Некорректная целевая платформа Zig {raw!r}."
+
+#: src/zig_recipe/gentoo/packages.py:50
+msgid ""
+"--comments none cannot be combined with --unused-deps comment; use "
+"--unused-deps drop or --unused-deps keep."
+msgstr ""
+"Нельзя совмещать --comments none и --unused-deps comment; используйте "
+"--unused-deps drop или --unused-deps keep."
+
+#: src/zig_recipe/ui/tables.py:31
+#, python-brace-format
+msgid "conditional ({details})"
+msgstr "условно ({details})"
+
+#: src/zig_recipe/ui/tables.py:41
+#, python-brace-format
+msgid "Summary: {value}"
+msgstr "Описание: {value}"
+
+#: src/zig_recipe/ui/tables.py:43
+#, python-brace-format
+msgid "Homepage: {value}"
+msgstr "Сайт: {value}"
+
+#: src/zig_recipe/ui/tables.py:45
+#, python-brace-format
+msgid "License: {value}"
+msgstr "Лицензия: {value}"
+
+#: src/zig_recipe/ui/tables.py:47
+#, python-brace-format
+msgid "Passes: {value}"
+msgstr "Проходы: {value}"
+
+#: src/zig_recipe/ui/tables.py:48 src/zig_recipe/ui/tables.py:112
+msgid "yes"
+msgstr "да"
+
+#: src/zig_recipe/ui/tables.py:48 src/zig_recipe/ui/tables.py:112
+msgid "no"
+msgstr "нет"
+
+#: src/zig_recipe/ui/tables.py:49
+#, python-brace-format
+msgid "C/C++ sources detected: {value}"
+msgstr "Обнаружены исходники C/C++: {value}"
+
+#: src/zig_recipe/ui/tables.py:52
+msgid "Dependencies"
+msgstr "Зависимости"
+
+#: src/zig_recipe/ui/tables.py:53
+msgid "Name / Hash"
+msgstr "Имя / Хеш"
+
+#: src/zig_recipe/ui/tables.py:54
+msgid "Kind"
+msgstr "Тип"
+
+#: src/zig_recipe/ui/tables.py:55 src/zig_recipe/ui/tables.py:88
+msgid "Usage"
+msgstr "Использование"
+
+#: src/zig_recipe/ui/tables.py:56
+msgid "URL"
+msgstr "URL"
+
+#: src/zig_recipe/ui/tables.py:73
+msgid "Build Options"
+msgstr "Опции сборки"
+
+#: src/zig_recipe/ui/tables.py:74
+msgid "Option"
+msgstr "Опция"
+
+#: src/zig_recipe/ui/tables.py:75
+msgid "Type"
+msgstr "Тип"
+
+#: src/zig_recipe/ui/tables.py:76 src/zig_recipe/ui/tables.py:119
+msgid "Description"
+msgstr "Описание"
+
+#: src/zig_recipe/ui/tables.py:86
+msgid "System Libraries"
+msgstr "Системные библиотеки"
+
+#: src/zig_recipe/ui/tables.py:87
+msgid "Library"
+msgstr "Библиотека"
+
+#: src/zig_recipe/ui/tables.py:89
+msgid "pkg-config"
+msgstr "pkg-config"
+
+#: src/zig_recipe/ui/tables.py:90
+msgid "Used By"
+msgstr "Используется в"
+
+#: src/zig_recipe/ui/tables.py:108
+msgid "System Integrations"
+msgstr "Системные интеграции"
+
+#: src/zig_recipe/ui/tables.py:109
+msgid "Name"
+msgstr "Имя"
+
+#: src/zig_recipe/ui/tables.py:110
+msgid "Enabled with --system"
+msgstr "Включено с --system"
+
+#: src/zig_recipe/ui/tables.py:116
+msgid "Top-Level Steps"
+msgstr "Шаги сборки"
+
+#: src/zig_recipe/ui/tables.py:117
+msgid "Step"
+msgstr "Шаг"
+
+#: src/zig_recipe/ui/tables.py:118
+msgid "Default"
+msgstr "По умолч."
+
+#: src/zig_recipe/ui/tables.py:126
+msgid "Warning:"
+msgstr "Предупреждение:"
+
+#: src/zig_recipe/zig/deps.py:250
+#, python-brace-format
+msgid "Cached git dependency directory missing: {path}"
+msgstr "Отсутствует кешированный каталог git-зависимости: {path}"
+
+#: src/zig_recipe/zig/inspector.py:50
+#, python-brace-format
+msgid "Could not parse Zig version {text!r}: {exc}"
+msgstr "Не удалось разобрать версию Zig {text!r}: {exc}"
+
+#: src/zig_recipe/zig/inspector.py:57
+#, python-brace-format
+msgid "Zig {text} is not supported by zig-recipe (requires Zig >= {min_version})."
+msgstr "Zig {text} не поддерживается zig-recipe (требуется Zig >= {min_version})."
+
+#: src/zig_recipe/zig/inspector.py:250
+#, python-brace-format
+msgid "Configuration file does not exist: {path}"
+msgstr "Файл конфигурации не существует: {path}"
+
+#: src/zig_recipe/zig/inspector.py:267
+#, python-brace-format
+msgid "Failed to parse dump_config JSON output: {exc}"
+msgstr "Не удалось разобрать JSON-вывод dump_config: {exc}"
+
+#: src/zig_recipe/zig/inspector.py:316
+#, python-brace-format
+msgid "Failed to produce helper binary at {path}"
+msgstr "Не удалось собрать вспомогательный исполняемый файл: {path}"
+
+#: src/zig_recipe/zig/inspector.py:344
+#, python-brace-format
+msgid "Executable not found: {exe}"
+msgstr "Исполняемый файл не найден: {exe}"
+
+#: src/zig_recipe/zig/inspector.py:347
+#, python-brace-format
+msgid "Failed to run {exe}: {exc}"
+msgstr "Не удалось запустить {exe}: {exc}"
+
+#: src/zig_recipe/zig/inspector.py:355
+#, python-brace-format
+msgid ""
+"Command failed ({cmd}):\n"
+"{detail}"
+msgstr ""
+"Команда завершилась с ошибкой ({cmd}):\n"
+"{detail}"
+
+#: src/zig_recipe/zig/manifest.py:79
+#, python-brace-format
+msgid "Project path does not exist: {path}"
+msgstr "Путь к проекту не существует: {path}"
+
+#: src/zig_recipe/zig/manifest.py:82
+#, python-brace-format
+msgid "build.zig not found at: {path}"
+msgstr "Файл build.zig не найден: {path}"
+
+#: src/zig_recipe/zig/manifest.py:86
+#, python-brace-format
+msgid "build.zig.zon not found at: {path}"
+msgstr "Файл build.zig.zon не найден: {path}"
+
+#: src/zig_recipe/zig/manifest.py:96
+#, python-brace-format
+msgid "Failed to read {path}: {exc}"
+msgstr "Не удалось прочитать {path}: {exc}"
+
+#: src/zig_recipe/zig/manifest.py:106
+#, python-brace-format
+msgid "Failed to parse ZON in {source}: {exc}"
+msgstr "Не удалось разобрать ZON в {source}: {exc}"
+
+#: src/zig_recipe/zig/manifest.py:111
+#, python-brace-format
+msgid "Top-level ZON value in {source} must be a struct"
+msgstr "Корневое значение ZON в {source} должно быть структурой"
+
+#: src/zig_recipe/zig/manifest.py:120
+#, python-brace-format
+msgid "Invalid semantic version {version!r} in {source}: {exc}"
+msgstr "Некорректная семантическая версия {version!r} в {source}: {exc}"
+
