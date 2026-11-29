@@ -28,6 +28,9 @@ jobs:
         with:
           enable-cache: false
 
+      - name: Compile translations
+        run: uv run pybabel compile -D zig-recipe -d src/zig_recipe/locale
+
       - name: Build packages
         run: uv build
 
