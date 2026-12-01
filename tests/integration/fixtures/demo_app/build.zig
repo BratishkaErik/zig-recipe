@@ -8,6 +8,7 @@ pub fn build(b: *std.Build) void {
 
     const backend = b.option(Backend, "backend", "Windowing backend") orelse .wayland;
     const enable_c = b.option(bool, "use-c", "Compile C helper") orelse false;
+    const use_run_dep = b.option(bool, "use-run-dep", "Use lazy dep via Run step") orelse false;
     const use_sys_zlib = b.systemIntegrationOption("zlib", .{});
 
     const exe_mod = b.createModule(.{
@@ -41,6 +42,14 @@ pub fn build(b: *std.Build) void {
         .root_module = exe_mod,
     });
     b.installArtifact(exe);
+
+    if (use_run_dep) {
+        if (b.lazyDependency("unused_lazy", .{})) |lazy_dep| {
+            const run = b.addSystemCommand(&.{"true"});
+            run.addFileArg(lazy_dep.path("build.zig.zon"));
+            b.getInstallStep().dependOn(&run.step);
+        }
+    }
 
     // Non-default step linking an extra library must not leak into default inspection.
     const extra_step = b.step("extra", "Non-default step");

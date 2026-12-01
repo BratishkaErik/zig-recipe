@@ -252,3 +252,23 @@ c = ["-Duse-c=true"]
     assert libs["arm-c-helper"]["target_feature_conditions"] == [
         {"target": {"cpu": "aarch64"}, "features": ["c"]}
     ]
+
+
+def test_run_step_lazy_path_dependency(zig_env: ZigTestEnv) -> None:
+    """Lazy dependencies passed only as Run step LazyPath arguments are detected."""
+    res = zig_env.runner.invoke(
+        app,
+        [
+            "inspect",
+            str(zig_env.proj),
+            "--format",
+            "json",
+            *zig_env.common,
+            "--",
+            "-Duse-run-dep=true",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    data = json.loads(res.stdout)
+    pkgs = {p["hash"]: p["usage"] for p in data["dependencies"]["packages"]}
+    assert pkgs["unused_lazy-0.1.0-22222222222222222222222222222222222222222222"] == "always"

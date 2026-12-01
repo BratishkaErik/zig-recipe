@@ -58,143 +58,208 @@ const ReportOut = struct {
     has_c_sources: bool,
 };
 
-fn enqueueStep(
-    arena: std.mem.Allocator,
-    step_idx: Configuration.Step.Index,
-    seen_steps: *std.AutoHashMapUnmanaged(u32, void),
-    queue: *std.ArrayList(Configuration.Step.Index),
-) !void {
-    const gop = try seen_steps.getOrPut(arena, @intFromEnum(step_idx));
-    if (!gop.found_existing) {
-        try queue.append(arena, step_idx);
-    }
-}
-
-fn recordPkg(
+const Walker = struct {
     arena: std.mem.Allocator,
     c: *const Configuration,
-    pkg_idx: Configuration.Package.Index,
-    seen: *std.StringHashMapUnmanaged(void),
-    out: *std.ArrayList(PackageOut),
-) !void {
-    const pkg = pkg_idx.get(c) orelse return;
-    const hash = pkg.hash.slice(c);
-    if (hash.len == 0) return;
-    const gop = try seen.getOrPut(arena, hash);
-    if (!gop.found_existing) {
-        try out.append(arena, .{
-            .hash = hash,
-            .dep_prefix = pkg.dep_prefix.slice(c),
-            .root_path = pkg.root_path.slice(c),
+    seen_pkgs: std.StringHashMapUnmanaged(void) = .empty,
+    used_packages: std.ArrayList(PackageOut) = .empty,
+    seen_mods: std.AutoHashMapUnmanaged(u32, void) = .empty,
+    seen_steps: std.AutoHashMapUnmanaged(u32, void) = .empty,
+    step_queue: std.ArrayList(Configuration.Step.Index) = .empty,
+    system_libraries: std.ArrayList(SystemLibraryOut) = .empty,
+    find_programs: std.ArrayList([]const []const u8) = .empty,
+    has_c_sources: bool = false,
+
+    fn enqueueStep(self: *Walker, step_idx: Configuration.Step.Index) !void {
+        const gop = try self.seen_steps.getOrPut(self.arena, @intFromEnum(step_idx));
+        if (!gop.found_existing) {
+            try self.step_queue.append(self.arena, step_idx);
+        }
+    }
+
+    fn recordPkg(self: *Walker, pkg_idx: Configuration.Package.Index) !void {
+        const pkg = pkg_idx.get(self.c) orelse return;
+        const hash = pkg.hash.slice(self.c);
+        if (hash.len == 0) return;
+        const gop = try self.seen_pkgs.getOrPut(self.arena, hash);
+        if (!gop.found_existing) {
+            try self.used_packages.append(self.arena, .{
+                .hash = hash,
+                .dep_prefix = pkg.dep_prefix.slice(self.c),
+                .root_path = pkg.root_path.slice(self.c),
+            });
+        }
+    }
+
+    fn recordLazyPath(self: *Walker, lp_idx: Configuration.LazyPath.Index) !void {
+        switch (lp_idx.get(self.c)) {
+            .source_path => |sp| try self.recordPkg(sp.owner),
+            .relative, .generated => {},
+        }
+    }
+
+    fn recordOptLazyPath(self: *Walker, maybe_lp: ?Configuration.LazyPath.Index) !void {
+        if (maybe_lp) |lp| try self.recordLazyPath(lp);
+    }
+
+    fn recordLazyPaths(self: *Walker, paths: []const Configuration.LazyPath.Index) !void {
+        for (paths) |lp| try self.recordLazyPath(lp);
+    }
+
+    fn recordNamedPaths(self: *Walker, entries: anytype) !void {
+        for (entries) |entry| try self.recordLazyPath(entry.path);
+    }
+
+    fn walkIncludeDirs(self: *Walker, include_dirs: anytype) !void {
+        for (0..include_dirs.len) |i| {
+            switch (include_dirs.get(self.c.extra, i)) {
+                .path,
+                .path_system,
+                .path_after,
+                .framework_path,
+                .framework_path_system,
+                .embed_path,
+                => |lp| try self.recordLazyPath(lp),
+                .config_header_step => |ch_idx| try self.enqueueStep(ch_idx),
+            }
+        }
+    }
+
+    fn walkModule(self: *Walker, mod_idx: Configuration.Module.Index, owner: LibraryUserOut) !void {
+        const gop = try self.seen_mods.getOrPut(self.arena, @intFromEnum(mod_idx));
+        if (gop.found_existing) return;
+
+        const mod = mod_idx.get(self.c);
+        try self.recordPkg(mod.owner);
+        try self.recordOptLazyPath(mod.root_source_file.unwrap());
+        try self.recordLazyPaths(mod.lib_paths.slice);
+        try self.walkIncludeDirs(mod.include_dirs);
+
+        for (0..mod.link_objects.len) |i| {
+            switch (mod.link_objects.get(self.c.extra, i)) {
+                .system_lib => |sl_idx| {
+                    const sl = sl_idx.get(self.c);
+                    try self.system_libraries.append(self.arena, .{
+                        .name = sl.name.slice(self.c),
+                        .used_by = owner,
+                        .use_pkg_config = @tagName(sl.flags.use_pkg_config),
+                    });
+                },
+                .c_source_file => |csf_idx| {
+                    self.has_c_sources = true;
+                    try self.recordLazyPath(csf_idx.get(self.c).file);
+                },
+                .c_source_files => |csfs_idx| {
+                    self.has_c_sources = true;
+                    try self.recordLazyPath(csfs_idx.get(self.c).root);
+                },
+                .static_path, .assembly_file => |lp| try self.recordLazyPath(lp),
+                .win32_resource_file => |rc_idx| try self.recordLazyPath(rc_idx.get(self.c).file),
+                .other_step => |other_idx| try self.enqueueStep(other_idx),
+            }
+        }
+
+        if (mod.import_table != .invalid) {
+            const table = mod.import_table.get(self.c);
+            for (table.imports.mal.items(.name), table.imports.mal.items(.module)) |name, sub_mod| {
+                try self.walkModule(sub_mod, .{ .kind = .module, .name = name.slice(self.c) });
+            }
+        }
+    }
+
+    fn walkCompile(self: *Walker, comp: Configuration.Step.Compile) !void {
+        try self.walkModule(comp.root_module, .{
+            .kind = .artifact,
+            .name = comp.root_name.slice(self.c),
         });
-    }
-}
-
-fn recordLazyPathPkg(
-    arena: std.mem.Allocator,
-    c: *const Configuration,
-    lp_idx: Configuration.LazyPath.Index,
-    seen: *std.StringHashMapUnmanaged(void),
-    out: *std.ArrayList(PackageOut),
-) !void {
-    switch (lp_idx.get(c)) {
-        .source_path => |sp| try recordPkg(arena, c, sp.owner, seen, out),
-        else => {},
-    }
-}
-
-fn inspectModule(
-    arena: std.mem.Allocator,
-    c: *const Configuration,
-    mod_idx: Configuration.Module.Index,
-    owner: LibraryUserOut,
-    seen_mods: *std.AutoHashMapUnmanaged(u32, void),
-    seen_steps: *std.AutoHashMapUnmanaged(u32, void),
-    step_queue: *std.ArrayList(Configuration.Step.Index),
-    seen_pkgs: *std.StringHashMapUnmanaged(void),
-    pkgs: *std.ArrayList(PackageOut),
-    sys_libs: *std.ArrayList(SystemLibraryOut),
-    has_c_sources: *bool,
-) !void {
-    const gop = try seen_mods.getOrPut(arena, @intFromEnum(mod_idx));
-    if (gop.found_existing) return;
-
-    const mod = mod_idx.get(c);
-    try recordPkg(arena, c, mod.owner, seen_pkgs, pkgs);
-
-    if (mod.root_source_file.unwrap()) |lp| {
-        try recordLazyPathPkg(arena, c, lp, seen_pkgs, pkgs);
+        try self.recordOptLazyPath(comp.linker_script.value);
+        try self.recordOptLazyPath(comp.version_script.value);
+        try self.recordOptLazyPath(comp.zig_lib_dir.value);
+        try self.recordOptLazyPath(comp.libc_file.value);
+        try self.recordOptLazyPath(comp.win32_manifest.value);
+        try self.recordOptLazyPath(comp.win32_module_definition.value);
+        try self.recordOptLazyPath(comp.entitlements.value);
     }
 
-    for (mod.lib_paths.slice) |lp| {
-        try recordLazyPathPkg(arena, c, lp, seen_pkgs, pkgs);
-    }
-
-    for (0..mod.include_dirs.len) |i| {
-        switch (mod.include_dirs.get(c.extra, i)) {
-            .path, .path_system, .path_after, .framework_path, .framework_path_system, .embed_path => |lp| {
-                try recordLazyPathPkg(arena, c, lp, seen_pkgs, pkgs);
-            },
-            .config_header_step => |ch_idx| {
-                try enqueueStep(arena, ch_idx, seen_steps, step_queue);
-            },
+    fn walkTranslateC(
+        self: *Walker,
+        step_name: []const u8,
+        tc: Configuration.Step.TranslateC,
+    ) !void {
+        self.has_c_sources = true;
+        try self.recordLazyPath(tc.src_path);
+        try self.walkIncludeDirs(tc.include_dirs);
+        for (tc.system_libs.slice) |sl_idx| {
+            const sl = sl_idx.get(self.c);
+            try self.system_libraries.append(self.arena, .{
+                .name = sl.name.slice(self.c),
+                .used_by = .{ .kind = .translate_c, .name = step_name },
+                .use_pkg_config = @tagName(sl.flags.use_pkg_config),
+            });
         }
     }
 
-    for (0..mod.link_objects.len) |i| {
-        switch (mod.link_objects.get(c.extra, i)) {
-            .system_lib => |sl_idx| {
-                const sl = sl_idx.get(c);
-                try sys_libs.append(arena, .{
-                    .name = sl.name.slice(c),
-                    .used_by = owner,
-                    .use_pkg_config = @tagName(sl.flags.use_pkg_config),
-                });
-            },
-            .c_source_file => |csf_idx| {
-                has_c_sources.* = true;
-                const csf = csf_idx.get(c);
-                try recordLazyPathPkg(arena, c, csf.file, seen_pkgs, pkgs);
-            },
-            .c_source_files => |csfs_idx| {
-                has_c_sources.* = true;
-                const csfs = csfs_idx.get(c);
-                try recordLazyPathPkg(arena, c, csfs.root, seen_pkgs, pkgs);
-            },
-            .static_path, .assembly_file => |lp| {
-                try recordLazyPathPkg(arena, c, lp, seen_pkgs, pkgs);
-            },
-            .win32_resource_file => |rc_idx| {
-                const rc = rc_idx.get(c);
-                try recordLazyPathPkg(arena, c, rc.file, seen_pkgs, pkgs);
-            },
-            .other_step => |other_idx| {
-                try enqueueStep(arena, other_idx, seen_steps, step_queue);
-            },
+    fn walkRun(self: *Walker, run: Configuration.Step.Run) !void {
+        try self.recordOptLazyPath(run.cwd.value);
+        if (run.producer.value) |p| try self.enqueueStep(p);
+        for (run.args.slice) |arg_idx| {
+            const arg = arg_idx.get(self.c);
+            try self.recordOptLazyPath(arg.path.value);
+            if (arg.producer.value) |p| try self.enqueueStep(p);
         }
+        try self.recordNamedPaths(run.preopens.slice);
+        try self.recordLazyPaths(run.file_inputs.slice);
+        switch (run.stdin.u) {
+            .lazy_path => |lp| try self.recordLazyPath(lp),
+            .none, .bytes => {},
+        }
+        try self.recordOptLazyPath(run.expect_stdout_snapshot.value);
+        try self.recordOptLazyPath(run.expect_stderr_snapshot.value);
     }
 
-    if (mod.import_table != .invalid) {
-        const table = mod.import_table.get(c);
-        const names = table.imports.mal.items(.name);
-        const mods = table.imports.mal.items(.module);
-        for (names, mods) |name, sub_mod| {
-            try inspectModule(
-                arena,
-                c,
-                sub_mod,
-                .{ .kind = .module, .name = name.slice(c) },
-                seen_mods,
-                seen_steps,
-                step_queue,
-                seen_pkgs,
-                pkgs,
-                sys_libs,
-                has_c_sources,
-            );
+    fn walkStep(self: *Walker, step_idx: Configuration.Step.Index) !void {
+        const step = step_idx.ptr(self.c);
+        try self.recordPkg(step.owner);
+        for (step.deps.slice(self.c)) |dep_idx| try self.enqueueStep(dep_idx);
+
+        switch (step.extended.get(self.c.extra)) {
+            .compile => |comp| try self.walkCompile(comp),
+            .translate_c => |tc| try self.walkTranslateC(step.name.slice(self.c), tc),
+            .run => |run| try self.walkRun(run),
+            .write_file => |wf| {
+                for (wf.copies.slice) |cp| try self.recordLazyPath(cp.src_file);
+                for (wf.directories.slice) |dir| try self.recordLazyPath(dir.src_path);
+                try self.recordOptLazyPath(wf.mutate_path.value);
+            },
+            .update_source_files => |usf| {
+                for (usf.copies.slice) |cp| try self.recordLazyPath(cp.src_file);
+            },
+            .options => |opts| {
+                try self.recordNamedPaths(opts.files.slice);
+                try self.recordNamedPaths(opts.directories.slice);
+                try self.recordNamedPaths(opts.untracked_paths.slice);
+            },
+            .obj_copy => |oc| {
+                try self.recordLazyPath(oc.input_file);
+                for (oc.add_section.slice) |sec| try self.recordLazyPath(sec.file_path);
+            },
+            .check_file => |cf| try self.recordLazyPath(cf.file),
+            .config_header => |ch| try self.recordOptLazyPath(ch.template_file.value),
+            .fmt => |f| {
+                try self.recordLazyPaths(f.paths.slice);
+                try self.recordLazyPaths(f.exclude_paths.slice);
+            },
+            .find_program => |fp| {
+                var names: std.ArrayList([]const u8) = .empty;
+                for (fp.names.slice(self.c)) |s| try names.append(self.arena, s.slice(self.c));
+                try self.find_programs.append(self.arena, names.items);
+            },
+            .install_file => |inf| try self.recordLazyPath(inf.source),
+            .install_dir => |ind| try self.recordLazyPath(ind.source_dir),
+            .fail, .install_artifact, .top_level => {},
         }
     }
-}
+};
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
@@ -236,7 +301,6 @@ pub fn main(init: std.process.Init) !void {
         });
     }
 
-    // Collect all root top-level steps (always reported regardless of traversal roots).
     var top_level_steps: std.ArrayList(TopLevelStepOut) = .empty;
     var top_level_by_name: std.StringHashMapUnmanaged(Configuration.Step.Index) = .empty;
     for (c.steps, 0..) |step, i| {
@@ -257,97 +321,34 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    var system_libraries: std.ArrayList(SystemLibraryOut) = .empty;
-    var used_packages: std.ArrayList(PackageOut) = .empty;
-    var find_programs: std.ArrayList([]const []const u8) = .empty;
-    var has_c_sources = false;
-
-    var seen_pkgs: std.StringHashMapUnmanaged(void) = .empty;
-    var seen_mods: std.AutoHashMapUnmanaged(u32, void) = .empty;
-    var seen_steps: std.AutoHashMapUnmanaged(u32, void) = .empty;
-    var step_queue: std.ArrayList(Configuration.Step.Index) = .empty;
-
+    var walker: Walker = .{ .arena = arena, .c = &c };
     for (c.path_deps) |pd| {
-        if (pd.pkg.unwrap()) |pkg_idx| {
-            try recordPkg(arena, &c, pkg_idx, &seen_pkgs, &used_packages);
-        }
+        if (pd.pkg.unwrap()) |pkg_idx| try walker.recordPkg(pkg_idx);
     }
 
-    // Seed BFS from requested step names, or from c.default_step by default.
     if (args.len > 2) {
         for (args[2..]) |step_name| {
             const idx = top_level_by_name.get(step_name) orelse
                 std.process.fatal("unknown top-level step: {s}", .{step_name});
-            try enqueueStep(arena, idx, &seen_steps, &step_queue);
+            try walker.enqueueStep(idx);
         }
     } else if (c.steps.len > 0) {
-        try enqueueStep(arena, c.default_step, &seen_steps, &step_queue);
+        try walker.enqueueStep(c.default_step);
     }
 
     var q_i: usize = 0;
-    while (q_i < step_queue.items.len) : (q_i += 1) {
-        const step_idx = step_queue.items[q_i];
-        const step = step_idx.ptr(&c);
-        try recordPkg(arena, &c, step.owner, &seen_pkgs, &used_packages);
-
-        for (step.deps.slice(&c)) |dep_idx| {
-            try enqueueStep(arena, dep_idx, &seen_steps, &step_queue);
-        }
-
-        switch (step.extended.get(c.extra)) {
-            .compile => |comp| {
-                try inspectModule(
-                    arena,
-                    &c,
-                    comp.root_module,
-                    .{ .kind = .artifact, .name = comp.root_name.slice(&c) },
-                    &seen_mods,
-                    &seen_steps,
-                    &step_queue,
-                    &seen_pkgs,
-                    &used_packages,
-                    &system_libraries,
-                    &has_c_sources,
-                );
-            },
-            .translate_c => |tc| {
-                has_c_sources = true;
-                try recordLazyPathPkg(arena, &c, tc.src_path, &seen_pkgs, &used_packages);
-                const step_name = step.name.slice(&c);
-                for (tc.system_libs.slice) |sl_idx| {
-                    const sl = sl_idx.get(&c);
-                    try system_libraries.append(arena, .{
-                        .name = sl.name.slice(&c),
-                        .used_by = .{ .kind = .translate_c, .name = step_name },
-                        .use_pkg_config = @tagName(sl.flags.use_pkg_config),
-                    });
-                }
-            },
-            .find_program => |fp| {
-                var names: std.ArrayList([]const u8) = .empty;
-                for (fp.names.slice(&c)) |s| {
-                    try names.append(arena, s.slice(&c));
-                }
-                try find_programs.append(arena, names.items);
-            },
-            .install_file => |inf| {
-                try recordLazyPathPkg(arena, &c, inf.source, &seen_pkgs, &used_packages);
-            },
-            .install_dir => |ind| {
-                try recordLazyPathPkg(arena, &c, ind.source_dir, &seen_pkgs, &used_packages);
-            },
-            else => {},
-        }
+    while (q_i < walker.step_queue.items.len) : (q_i += 1) {
+        try walker.walkStep(walker.step_queue.items[q_i]);
     }
 
     const report: ReportOut = .{
         .user_options = user_options.items,
         .system_integrations = system_integrations.items,
-        .system_libraries = system_libraries.items,
+        .system_libraries = walker.system_libraries.items,
         .top_level_steps = top_level_steps.items,
-        .used_packages = used_packages.items,
-        .find_programs = find_programs.items,
-        .has_c_sources = has_c_sources,
+        .used_packages = walker.used_packages.items,
+        .find_programs = walker.find_programs.items,
+        .has_c_sources = walker.has_c_sources,
     };
 
     var buf: [4096]u8 = undefined;
