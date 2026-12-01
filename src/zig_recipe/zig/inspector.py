@@ -251,6 +251,7 @@ class ZigInspector:
             raise ZigProcessError(
                 _("Configuration file does not exist: {path}").format(path=cfg_path)
             )
+        logger.debug("Configuration path: %s", cfg_path)
         return cfg_path
 
     def dump_configuration(
@@ -261,7 +262,9 @@ class ZigInspector:
     ) -> BuildInspection:
         """Decode a serialized `std.Build.Configuration` tracing default or named steps."""
         helper_exe = self._ensure_dump_helper()
-        dump_proc = self._run([str(helper_exe), str(cfg_path), *step_names])
+        dump_cmd = [str(helper_exe), str(cfg_path), *step_names]
+        logger.debug("Running dump_config: %s", dump_cmd)
+        dump_proc = self._run(dump_cmd)
         try:
             payload = json.loads(dump_proc.stdout)
         except json.JSONDecodeError as exc:
