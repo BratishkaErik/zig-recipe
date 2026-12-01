@@ -308,7 +308,13 @@ def analyze_project(
                 _("Inspecting pass '{name}'").format(name=invocation.name), total=total_passes
             )
         if invocation.kind is PassKind.ALL_ON:
-            logger.info("Checking multi-variant interaction pass (all variants on)...")
+            if invocation.target:
+                logger.info(
+                    "Checking multi-variant interaction pass for '%s' (all variants on)...",
+                    invocation.target,
+                )
+            else:
+                logger.info("Checking multi-variant interaction pass (all variants on)...")
             try:
                 all_on_insp = inspector.inspect(
                     project_dir=paths.root_dir,
@@ -316,11 +322,19 @@ def analyze_project(
                     extra_args=invocation.args,
                 )
             except ZigProcessError as exc:
-                logger.warning(
-                    "Skipping all-variants-on interaction check (options may be mutually "
-                    "exclusive): %s",
-                    exc,
-                )
+                if invocation.target:
+                    logger.warning(
+                        "Skipping all-variants-on interaction check for '%s' (options may be "
+                        "mutually exclusive): %s",
+                        invocation.target,
+                        exc,
+                    )
+                else:
+                    logger.warning(
+                        "Skipping all-variants-on interaction check (options may be mutually "
+                        "exclusive): %s",
+                        exc,
+                    )
             else:
                 pass_results.append(
                     PassResult(
