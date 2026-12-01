@@ -4,10 +4,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: zig-recipe 0.1.0\n"
-"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 22:49+0500\n"
-"PO-Revision-Date: 2026-11-29 22:48+0500\n"
+"Project-Id-Version: zig-recipe 0.2.0\n"
+"Report-Msgid-Bugs-To: https://github.com/BratishkaErik/zig-recipe/issues\n"
+"POT-Creation-Date: 2026-12-01 23:00+0500\n"
+"PO-Revision-Date: 2026-12-01 23:25+0500\n"
 "Last-Translator: Eric Joldasov <bratishkaerik@landless-city.net>\n"
 "Language: ru\n"
 "Language-Team: Russian\n"
@@ -198,26 +198,26 @@ msgstr "Ожидался список строк для поля {field!r}."
 msgid "Expected a string for {field!r}."
 msgstr "Ожидалась строка для поля {field!r}."
 
-#: src/zig_recipe/config.py:143
+#: src/zig_recipe/config.py:142
 #, python-brace-format
 msgid "Expected a string or list of strings for {field!r}."
 msgstr "Ожидалась строка или список строк для поля {field!r}."
 
-#: src/zig_recipe/config.py:152 src/zig_recipe/config.py:173
+#: src/zig_recipe/config.py:150 src/zig_recipe/config.py:171
 #: src/zig_recipe/config.py:238 src/zig_recipe/config.py:260
 #: src/zig_recipe/config.py:319 src/zig_recipe/config.py:334
 #, python-brace-format
 msgid "Expected [{section}] table in {source}."
 msgstr "Ожидалась таблица [{section}] в {source}."
 
-#: src/zig_recipe/config.py:157 src/zig_recipe/config.py:178
+#: src/zig_recipe/config.py:155 src/zig_recipe/config.py:176
 #: src/zig_recipe/config.py:243 src/zig_recipe/config.py:324
 #: src/zig_recipe/config.py:342
 #, python-brace-format
 msgid "Unknown key(s) in [{section}] ({source}): {keys}."
 msgstr "Неизвестные ключи в [{section}] ({source}): {keys}."
 
-#: src/zig_recipe/config.py:192
+#: src/zig_recipe/config.py:191
 #, python-brace-format
 msgid "Expected a list for 'build.targets' in {source}."
 msgstr "Ожидался список для 'build.targets' в {source}."
@@ -337,16 +337,26 @@ msgstr "Файл конфигурации не найден: {path}"
 msgid "Failed to read config file {path}: {exc}"
 msgstr "Не удалось прочитать файл конфигурации {path}: {exc}"
 
-#: src/zig_recipe/pipeline.py:195
+#: src/zig_recipe/pipeline.py:187
+#, python-brace-format
+msgid "Analyzing {name} {version} ({path})"
+msgstr "Анализ {name} {version} ({path})"
+
+#: src/zig_recipe/pipeline.py:194
+#, python-brace-format
+msgid "Detected Zig {version}"
+msgstr "Обнаружен Zig {version}"
+
+#: src/zig_recipe/pipeline.py:199
 #, python-brace-format
 msgid "Fetching dependencies for {name} {version}"
 msgstr "Загрузка зависимостей для {name} {version}"
 
-#: src/zig_recipe/pipeline.py:202
+#: src/zig_recipe/pipeline.py:206
 msgid "Resolving dependency URLs"
 msgstr "Обработка URL зависимостей"
 
-#: src/zig_recipe/pipeline.py:236
+#: src/zig_recipe/pipeline.py:240
 #, python-brace-format
 msgid "Inspecting {name} ({count} pass)"
 msgid_plural "Inspecting {name} ({count} passes)"
@@ -354,10 +364,49 @@ msgstr[0] "Анализ {name} ({count} проход)"
 msgstr[1] "Анализ {name} ({count} прохода)"
 msgstr[2] "Анализ {name} ({count} проходов)"
 
-#: src/zig_recipe/pipeline.py:251 src/zig_recipe/pipeline.py:308
+#: src/zig_recipe/pipeline.py:255 src/zig_recipe/pipeline.py:312
 #, python-brace-format
 msgid "Inspecting pass '{name}'"
 msgstr "Анализ прохода '{name}'"
+
+#: src/zig_recipe/pipeline.py:258
+#, python-brace-format
+msgid "Inspecting target '{target}'..."
+msgstr "Анализ целевой платформы '{target}'..."
+
+#: src/zig_recipe/pipeline.py:318
+#, python-brace-format
+msgid ""
+"Checking multi-variant interaction pass for '{target}' (all variants "
+"on)..."
+msgstr "Проверка прохода взаимодействия вариантов для '{target}' (все варианты включены)..."
+
+#: src/zig_recipe/pipeline.py:323
+msgid "Checking multi-variant interaction pass (all variants on)..."
+msgstr "Проверка прохода взаимодействия вариантов (все варианты включены)..."
+
+#: src/zig_recipe/pipeline.py:334
+#, python-brace-format
+msgid ""
+"Skipping all-variants-on interaction check for '{target}' (options may be"
+" mutually exclusive): {exc}"
+msgstr "Пропуск проверки взаимодействия вариантов для '{target}' (возможно, опции взаимоисключающие): {exc}"
+
+#: src/zig_recipe/pipeline.py:341
+#, python-brace-format
+msgid ""
+"Skipping all-variants-on interaction check (options may be mutually "
+"exclusive): {exc}"
+msgstr "Пропуск проверки взаимодействия вариантов (возможно, опции взаимоисключающие): {exc}"
+
+#: src/zig_recipe/pipeline.py:359
+msgid "Inspecting variant 'test'..."
+msgstr "Анализ варианта 'test'..."
+
+#: src/zig_recipe/pipeline.py:386
+#, python-brace-format
+msgid "Inspecting variant '{name}'..."
+msgstr "Анализ варианта '{name}'..."
 
 #: src/zig_recipe/targets.py:25
 msgid "Target triple cannot be empty."
@@ -503,7 +552,17 @@ msgstr "По умолч."
 msgid "Warning:"
 msgstr "Предупреждение:"
 
-#: src/zig_recipe/zig/deps.py:250
+#: src/zig_recipe/zig/deps.py:106
+#, python-brace-format
+msgid "Could not detect archive extension for {url}; defaulting to .tar.gz"
+msgstr "Не удалось определить расширение архива для {url}; используется .tar.gz по умолчанию"
+
+#: src/zig_recipe/zig/deps.py:206
+#, python-brace-format
+msgid "Ignoring malformed dependency manifest {path}: {exc}"
+msgstr "Игнорирование некорректного манифеста зависимости {path}: {exc}"
+
+#: src/zig_recipe/zig/deps.py:258
 #, python-brace-format
 msgid "Cached git dependency directory missing: {path}"
 msgstr "Отсутствует кешированный каталог git-зависимости: {path}"
@@ -518,32 +577,42 @@ msgstr "Не удалось разобрать версию Zig {text!r}: {exc}"
 msgid "Zig {text} is not supported by zig-recipe (requires Zig >= {min_version})."
 msgstr "Zig {text} не поддерживается zig-recipe (требуется Zig >= {min_version})."
 
-#: src/zig_recipe/zig/inspector.py:250
+#: src/zig_recipe/zig/inspector.py:214
+#, python-brace-format
+msgid "Fetching all dependencies into {path}..."
+msgstr "Загрузка всех зависимостей в {path}..."
+
+#: src/zig_recipe/zig/inspector.py:252
 #, python-brace-format
 msgid "Configuration file does not exist: {path}"
 msgstr "Файл конфигурации не существует: {path}"
 
-#: src/zig_recipe/zig/inspector.py:267
+#: src/zig_recipe/zig/inspector.py:269
 #, python-brace-format
 msgid "Failed to parse dump_config JSON output: {exc}"
 msgstr "Не удалось разобрать JSON-вывод dump_config: {exc}"
 
-#: src/zig_recipe/zig/inspector.py:316
+#: src/zig_recipe/zig/inspector.py:307
+#, python-brace-format
+msgid "Compiling dump_config helper for Zig {version}..."
+msgstr "Компиляция вспомогательного исполняемого файла dump_config для Zig {version}..."
+
+#: src/zig_recipe/zig/inspector.py:320
 #, python-brace-format
 msgid "Failed to produce helper binary at {path}"
 msgstr "Не удалось собрать вспомогательный исполняемый файл: {path}"
 
-#: src/zig_recipe/zig/inspector.py:344
+#: src/zig_recipe/zig/inspector.py:348
 #, python-brace-format
 msgid "Executable not found: {exe}"
 msgstr "Исполняемый файл не найден: {exe}"
 
-#: src/zig_recipe/zig/inspector.py:347
+#: src/zig_recipe/zig/inspector.py:351
 #, python-brace-format
 msgid "Failed to run {exe}: {exc}"
 msgstr "Не удалось запустить {exe}: {exc}"
 
-#: src/zig_recipe/zig/inspector.py:355
+#: src/zig_recipe/zig/inspector.py:359
 #, python-brace-format
 msgid ""
 "Command failed ({cmd}):\n"
@@ -551,6 +620,23 @@ msgid ""
 msgstr ""
 "Команда завершилась с ошибкой ({cmd}):\n"
 "{detail}"
+
+#: src/zig_recipe/zig/inspector.py:464
+#, python-brace-format
+msgid ""
+"Project build.zig is missing standard target option(s): {options} "
+"(usually added via b.standardTargetOptions)"
+msgstr "В build.zig проекта отсутствуют стандартные опции целевой платформы: {options} (обычно добавляются через b.standardTargetOptions)"
+
+#: src/zig_recipe/zig/inspector.py:471
+msgid ""
+"Project build.zig is missing standard 'optimize' option (usually added "
+"via b.standardOptimizeOption)"
+msgstr "В build.zig проекта отсутствует стандартная опция 'optimize' (обычно добавляется через b.standardOptimizeOption)"
+
+#: src/zig_recipe/zig/inspector.py:477
+msgid "Project build.zig exposes 'release' instead of standard 'optimize' option"
+msgstr "В build.zig проекта объявлена опция 'release' вместо стандартной опции 'optimize'"
 
 #: src/zig_recipe/zig/manifest.py:79
 #, python-brace-format
