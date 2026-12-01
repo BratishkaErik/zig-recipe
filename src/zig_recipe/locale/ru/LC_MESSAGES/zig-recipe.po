@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: zig-recipe 0.2.0\n"
+"Project-Id-Version: zig-recipe 0.2.1\n"
 "Report-Msgid-Bugs-To: https://github.com/BratishkaErik/zig-recipe/issues\n"
 "POT-Creation-Date: 2026-12-01 23:00+0500\n"
 "PO-Revision-Date: 2026-12-01 23:25+0500\n"
