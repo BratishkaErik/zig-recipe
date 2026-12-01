@@ -1,14 +1,14 @@
 # Translations template for zig-recipe.
-# Copyright (C) 2026 ORGANIZATION
+# Copyright (C) 2026 Eric Joldasov
 # This file is distributed under the same license as the zig-recipe project.
 # FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: zig-recipe 0.1.0\n"
-"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 22:49+0500\n"
+"Project-Id-Version: zig-recipe 0.2.0\n"
+"Report-Msgid-Bugs-To: https://github.com/BratishkaErik/zig-recipe/issues\n"
+"POT-Creation-Date: 2026-12-01 23:00+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -170,26 +170,26 @@ msgstr ""
 msgid "Expected a string for {field!r}."
 msgstr ""
 
-#: src/zig_recipe/config.py:143
+#: src/zig_recipe/config.py:142
 #, python-brace-format
 msgid "Expected a string or list of strings for {field!r}."
 msgstr ""
 
-#: src/zig_recipe/config.py:152 src/zig_recipe/config.py:173
+#: src/zig_recipe/config.py:150 src/zig_recipe/config.py:171
 #: src/zig_recipe/config.py:238 src/zig_recipe/config.py:260
 #: src/zig_recipe/config.py:319 src/zig_recipe/config.py:334
 #, python-brace-format
 msgid "Expected [{section}] table in {source}."
 msgstr ""
 
-#: src/zig_recipe/config.py:157 src/zig_recipe/config.py:178
+#: src/zig_recipe/config.py:155 src/zig_recipe/config.py:176
 #: src/zig_recipe/config.py:243 src/zig_recipe/config.py:324
 #: src/zig_recipe/config.py:342
 #, python-brace-format
 msgid "Unknown key(s) in [{section}] ({source}): {keys}."
 msgstr ""
 
-#: src/zig_recipe/config.py:192
+#: src/zig_recipe/config.py:191
 #, python-brace-format
 msgid "Expected a list for 'build.targets' in {source}."
 msgstr ""
@@ -299,25 +299,74 @@ msgstr ""
 msgid "Failed to read config file {path}: {exc}"
 msgstr ""
 
-#: src/zig_recipe/pipeline.py:195
+#: src/zig_recipe/pipeline.py:187
+#, python-brace-format
+msgid "Analyzing {name} {version} ({path})"
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:194
+#, python-brace-format
+msgid "Detected Zig {version}"
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:199
 #, python-brace-format
 msgid "Fetching dependencies for {name} {version}"
 msgstr ""
 
-#: src/zig_recipe/pipeline.py:202
+#: src/zig_recipe/pipeline.py:206
 msgid "Resolving dependency URLs"
 msgstr ""
 
-#: src/zig_recipe/pipeline.py:236
+#: src/zig_recipe/pipeline.py:240
 #, python-brace-format
 msgid "Inspecting {name} ({count} pass)"
 msgid_plural "Inspecting {name} ({count} passes)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/zig_recipe/pipeline.py:251 src/zig_recipe/pipeline.py:308
+#: src/zig_recipe/pipeline.py:255 src/zig_recipe/pipeline.py:312
 #, python-brace-format
 msgid "Inspecting pass '{name}'"
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:258
+#, python-brace-format
+msgid "Inspecting target '{target}'..."
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:318
+#, python-brace-format
+msgid ""
+"Checking multi-variant interaction pass for '{target}' (all variants "
+"on)..."
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:323
+msgid "Checking multi-variant interaction pass (all variants on)..."
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:334
+#, python-brace-format
+msgid ""
+"Skipping all-variants-on interaction check for '{target}' (options may be"
+" mutually exclusive): {exc}"
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:341
+#, python-brace-format
+msgid ""
+"Skipping all-variants-on interaction check (options may be mutually "
+"exclusive): {exc}"
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:359
+msgid "Inspecting variant 'test'..."
+msgstr ""
+
+#: src/zig_recipe/pipeline.py:386
+#, python-brace-format
+msgid "Inspecting variant '{name}'..."
 msgstr ""
 
 #: src/zig_recipe/targets.py:25
@@ -460,7 +509,17 @@ msgstr ""
 msgid "Warning:"
 msgstr ""
 
-#: src/zig_recipe/zig/deps.py:250
+#: src/zig_recipe/zig/deps.py:106
+#, python-brace-format
+msgid "Could not detect archive extension for {url}; defaulting to .tar.gz"
+msgstr ""
+
+#: src/zig_recipe/zig/deps.py:206
+#, python-brace-format
+msgid "Ignoring malformed dependency manifest {path}: {exc}"
+msgstr ""
+
+#: src/zig_recipe/zig/deps.py:258
 #, python-brace-format
 msgid "Cached git dependency directory missing: {path}"
 msgstr ""
@@ -475,36 +534,63 @@ msgstr ""
 msgid "Zig {text} is not supported by zig-recipe (requires Zig >= {min_version})."
 msgstr ""
 
-#: src/zig_recipe/zig/inspector.py:250
+#: src/zig_recipe/zig/inspector.py:214
+#, python-brace-format
+msgid "Fetching all dependencies into {path}..."
+msgstr ""
+
+#: src/zig_recipe/zig/inspector.py:252
 #, python-brace-format
 msgid "Configuration file does not exist: {path}"
 msgstr ""
 
-#: src/zig_recipe/zig/inspector.py:267
+#: src/zig_recipe/zig/inspector.py:269
 #, python-brace-format
 msgid "Failed to parse dump_config JSON output: {exc}"
 msgstr ""
 
-#: src/zig_recipe/zig/inspector.py:316
+#: src/zig_recipe/zig/inspector.py:307
+#, python-brace-format
+msgid "Compiling dump_config helper for Zig {version}..."
+msgstr ""
+
+#: src/zig_recipe/zig/inspector.py:320
 #, python-brace-format
 msgid "Failed to produce helper binary at {path}"
 msgstr ""
 
-#: src/zig_recipe/zig/inspector.py:344
+#: src/zig_recipe/zig/inspector.py:348
 #, python-brace-format
 msgid "Executable not found: {exe}"
 msgstr ""
 
-#: src/zig_recipe/zig/inspector.py:347
+#: src/zig_recipe/zig/inspector.py:351
 #, python-brace-format
 msgid "Failed to run {exe}: {exc}"
 msgstr ""
 
-#: src/zig_recipe/zig/inspector.py:355
+#: src/zig_recipe/zig/inspector.py:359
 #, python-brace-format
 msgid ""
 "Command failed ({cmd}):\n"
 "{detail}"
+msgstr ""
+
+#: src/zig_recipe/zig/inspector.py:464
+#, python-brace-format
+msgid ""
+"Project build.zig is missing standard target option(s): {options} "
+"(usually added via b.standardTargetOptions)"
+msgstr ""
+
+#: src/zig_recipe/zig/inspector.py:471
+msgid ""
+"Project build.zig is missing standard 'optimize' option (usually added "
+"via b.standardOptimizeOption)"
+msgstr ""
+
+#: src/zig_recipe/zig/inspector.py:477
+msgid "Project build.zig exposes 'release' instead of standard 'optimize' option"
 msgstr ""
 
 #: src/zig_recipe/zig/manifest.py:79

@@ -183,11 +183,15 @@ def analyze_project(
     """Parse manifest, fetch transitive dependencies, and inspect one or more build passes."""
     paths = resolve_project_paths(project_path)
     manifest = parse_manifest(paths.build_zig_zon)
-    logger.info("Analyzing %s %s (%s)", manifest.name, manifest.version_raw, paths.root_dir)
+    logger.info(
+        _("Analyzing {name} {version} ({path})").format(
+            name=manifest.name, version=manifest.version_raw, path=paths.root_dir
+        )
+    )
 
     cache = CacheDirs.open(cache_dir)
     inspector = ZigInspector(zig_exe=zig_exe, cache=cache, progress=progress)
-    logger.info("Detected Zig %s", inspector.version.raw)
+    logger.info(_("Detected Zig {version}").format(version=inspector.version.raw))
 
     if fetch and manifest.dependencies:
         if progress is not None:
@@ -251,7 +255,7 @@ def analyze_project(
                 _("Inspecting pass '{name}'").format(name=invocation.name), total=estimated_total
             )
         if invocation.kind is PassKind.TARGET:
-            logger.info("Inspecting target '%s'...", invocation.target)
+            logger.info(_("Inspecting target '{target}'...").format(target=invocation.target))
         cfg_path = inspector.inspect_configuration(
             project_dir=paths.root_dir,
             build_zig=paths.build_zig,
@@ -310,11 +314,13 @@ def analyze_project(
         if invocation.kind is PassKind.ALL_ON:
             if invocation.target:
                 logger.info(
-                    "Checking multi-variant interaction pass for '%s' (all variants on)...",
-                    invocation.target,
+                    _(
+                        "Checking multi-variant interaction pass for '{target}' "
+                        "(all variants on)..."
+                    ).format(target=invocation.target)
                 )
             else:
-                logger.info("Checking multi-variant interaction pass (all variants on)...")
+                logger.info(_("Checking multi-variant interaction pass (all variants on)..."))
             try:
                 all_on_insp = inspector.inspect(
                     project_dir=paths.root_dir,
@@ -324,16 +330,17 @@ def analyze_project(
             except ZigProcessError as exc:
                 if invocation.target:
                     logger.warning(
-                        "Skipping all-variants-on interaction check for '%s' (options may be "
-                        "mutually exclusive): %s",
-                        invocation.target,
-                        exc,
+                        _(
+                            "Skipping all-variants-on interaction check for '{target}' "
+                            "(options may be mutually exclusive): {exc}"
+                        ).format(target=invocation.target, exc=exc)
                     )
                 else:
                     logger.warning(
-                        "Skipping all-variants-on interaction check (options may be mutually "
-                        "exclusive): %s",
-                        exc,
+                        _(
+                            "Skipping all-variants-on interaction check "
+                            "(options may be mutually exclusive): {exc}"
+                        ).format(exc=exc)
                     )
             else:
                 pass_results.append(
@@ -349,7 +356,7 @@ def analyze_project(
                     )
                 )
         elif invocation.name == "test":
-            logger.info("Inspecting variant 'test'...")
+            logger.info(_("Inspecting variant 'test'..."))
             cfg_path = inspector.inspect_configuration(
                 project_dir=paths.root_dir,
                 build_zig=paths.build_zig,
@@ -376,7 +383,7 @@ def analyze_project(
                 )
             )
         else:
-            logger.info("Inspecting variant '%s'...", invocation.name)
+            logger.info(_("Inspecting variant '{name}'...").format(name=invocation.name))
             var_insp = inspector.inspect(
                 project_dir=paths.root_dir,
                 build_zig=paths.build_zig,

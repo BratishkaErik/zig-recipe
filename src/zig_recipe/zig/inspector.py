@@ -210,7 +210,9 @@ class ZigInspector:
             str(self.cache.packages_dir),
             "--fetch=all",
         ]
-        logger.info("Fetching all dependencies into %s...", self.cache.packages_dir)
+        logger.info(
+            _("Fetching all dependencies into {path}...").format(path=self.cache.packages_dir)
+        )
         self._run(cmd, cwd=project_dir, watch_dir=self.cache.packages_dir)
 
     def inspect_configuration(
@@ -301,7 +303,9 @@ class ZigInspector:
         if not src_copy.is_file():
             src_copy.write_bytes(src_bytes)
 
-        logger.info("Compiling dump_config helper for Zig %s...", self.version.raw)
+        logger.info(
+            _("Compiling dump_config helper for Zig {version}...").format(version=self.version.raw)
+        )
         self._run(
             [
                 self.zig_exe,
@@ -456,14 +460,19 @@ def _warn_missing_standard_options(option_names: set[str]) -> None:
     missing_target = {"target", "cpu"} - option_names
     if missing_target:
         logger.warning(
-            "Project build.zig is missing standard target option(s): %s "
-            "(usually added via b.standardTargetOptions)",
-            ", ".join(sorted(missing_target)),
+            _(
+                "Project build.zig is missing standard target option(s): {options} "
+                "(usually added via b.standardTargetOptions)"
+            ).format(options=", ".join(sorted(missing_target)))
         )
     if "optimize" not in option_names and "release" not in option_names:
         logger.warning(
-            "Project build.zig is missing standard 'optimize' option "
-            "(usually added via b.standardOptimizeOption)"
+            _(
+                "Project build.zig is missing standard 'optimize' option "
+                "(usually added via b.standardOptimizeOption)"
+            )
         )
     elif "release" in option_names and "optimize" not in option_names:
-        logger.warning("Project build.zig exposes 'release' instead of standard 'optimize' option")
+        logger.warning(
+            _("Project build.zig exposes 'release' instead of standard 'optimize' option")
+        )

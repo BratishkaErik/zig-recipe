@@ -102,7 +102,11 @@ def classify_and_convert_url(raw_url: str) -> tuple[str, PackageKind, UrlOrigin,
     canonical = _canonicalize_http(parsed)
     ext = detect_archive_extension(canonical.path)
     if ext is None:
-        logger.warning("Could not detect archive extension for %s; defaulting to .tar.gz", raw_url)
+        logger.warning(
+            _("Could not detect archive extension for {url}; defaulting to .tar.gz").format(
+                url=raw_url
+            )
+        )
         ext = ".tar.gz"
     return str(canonical), "tarball", "native_tarball", ext
 
@@ -198,7 +202,11 @@ def resolve_dependencies(
                         visited_dirs.add(pkg_cache_path.resolve())
                         queue.append((pkg_cache_path.resolve(), child_manifest))
                 except ManifestError as exc:
-                    logger.warning("Ignoring malformed dependency manifest %s: %s", child_zon, exc)
+                    logger.warning(
+                        _("Ignoring malformed dependency manifest {path}: {exc}").format(
+                            path=child_zon, exc=exc
+                        )
+                    )
 
             final_url, kind, origin, ext = classify_and_convert_url(dep.url)
             candidate = ResolvedPackage(
